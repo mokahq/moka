@@ -33,8 +33,7 @@ describe("a model that never answers", () => {
     const chunks = (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
     expect(Date.now() - started).toBeLessThan(10_000);
     const error = chunks.find((c) => c.type === "error");
-    console.log(JSON.stringify(error));
-    expect(error?.message).toMatch(/Gateway sent nothing for 1\.5s, so Moka stopped waiting/);
+    expect(error?.message).toMatch(/Gateway sent nothing for 1\.5s after the request, so Moka stopped waiting/);
   }, 20_000);
 });
 

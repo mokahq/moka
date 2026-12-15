@@ -127,7 +127,7 @@ export async function* runTranscription(options: {
   const { runId, llm, bus } = options;
   const started = Date.now();
   yield { type: "start", runId, model: llm.model, profileId: llm.id, tools: 0 };
-  bus.emit({ kind: "run.start", runId, title: `Run started · ${llm.name} (${llm.model}) · transcription`, data: { profile: llm.id, model: llm.model, tools: [], kind: "transcription" } });
+  bus.emit({ kind: "run.start", runId, title: `Run started · ${llm.name} (${llm.model}) · transcription`, data: { profile: llm.id, model: llm.model, tools: [], kind: "transcription", prompt: audioFromMessages(options.messages).files.map((f) => f.name).join(", ") || undefined } });
   const { files, prompt } = audioFromMessages(options.messages);
   if (files.length === 0) {
     const message = `${llm.name} is a speech-to-text model: attach an audio file (WAV, MP3, M4A, OGG, FLAC or WebM) or record one with the microphone, and it replies with the text. Any text you type is sent as a hint (names, spelling).`;

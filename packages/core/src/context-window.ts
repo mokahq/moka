@@ -9,7 +9,7 @@ import { isLmStudio } from "./context-overflow.js";
  */
 export interface ContextWindow {
   tokens: number;
-  source: "setting" | "lm-studio" | "ollama" | "openrouter" | "known";
+  source: "setting" | "lm-studio" | "ollama" | "openrouter" | "known" | "reported";
 }
 
 export const CONTEXT_WINDOW_SOURCE: Record<ContextWindow["source"], string> = {
@@ -18,6 +18,7 @@ export const CONTEXT_WINDOW_SOURCE: Record<ContextWindow["source"], string> = {
   ollama: "loaded in Ollama",
   openrouter: "from OpenRouter",
   known: "published by the provider",
+  reported: "reported by the server",
 };
 
 /**
@@ -45,9 +46,19 @@ type Fetcher = typeof fetch;
 const TTL_MS = 60_000;
 const cache = new Map<string, { at: number; value: ContextWindow | undefined }>();
 
+/** Windows servers reported in an error ("maximum context length is 262144"), for as long as Moka runs. */
+const reported = new Map<string, number>();
+const keyOf = (llm: LlmProfile, env: NodeJS.ProcessEnv) => `${llm.provider}|${resolveSecret(llm.baseURL, env) || ""}|${llm.model}`;
+
+/** Remember the window a server said it has, so the next request is fitted to it. */
+export function rememberContextWindow(llm: LlmProfile, tokens: number, env: NodeJS.ProcessEnv = process.env): void {
+  reported.set(keyOf(llm, env), tokens);
+}
+
 /** Forget detected windows (a model was reloaded, or between tests). */
-export function clearContextWindowCache(): void {
+export function clearContextWindowCache(options: { reported?: boolean } = {}): void {
   cache.clear();
+  if (options.reported) reported.clear();
 }
 
 /**
@@ -58,7 +69,9 @@ export function clearContextWindowCache(): void {
 export async function resolveContextWindow(llm: LlmProfile, env: NodeJS.ProcessEnv = process.env, fetcher: Fetcher = fetch): Promise<ContextWindow | undefined> {
   if (llm.contextWindow) return { tokens: llm.contextWindow, source: "setting" };
   const baseURL = resolveSecret(llm.baseURL, env) || undefined;
-  const key = `${llm.provider}|${baseURL ?? ""}|${llm.model}`;
+  const key = keyOf(llm, env);
+  const told = reported.get(key);
+  if (told) return { tokens: told, source: "reported" };
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
   const value = await detect(llm, baseURL, env, fetcher);
@@ -78,8 +91,19 @@ async function detect(llm: LlmProfile, baseURL: string | undefined, env: NodeJS.
     }
   };
   if (isLmStudio({ ...llm, baseURL })) {
-    const body = await getJson(`${new URL(baseURL!).origin}/api/v0/models/${encodeURIComponent(llm.model)}`);
-    const tokens = body?.loaded_context_length;
+    const origin = new URL(baseURL!).origin;
+    const apiKey = resolveSecret(llm.apiKey, env);
+    const auth = apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {};
+    // LM Studio 0.4+: /api/v1/models, each model's loaded instances with their context length.
+    const v1 = await getJson(`${origin}/api/v1/models`, auth);
+    for (const m of v1?.models ?? v1?.data ?? []) {
+      const instance = (m.loaded_instances ?? []).find((i: any) => i.id === llm.model) ?? (m.key === llm.model || m.id === llm.model ? m.loaded_instances?.[0] : undefined);
+      const tokens = instance?.config?.context_length;
+      if (typeof tokens === "number" && tokens > 0) return { tokens, source: "lm-studio" };
+    }
+    // Older versions: /api/v0/models/<id>.
+    const v0 = await getJson(`${origin}/api/v0/models/${encodeURIComponent(llm.model)}`, auth);
+    const tokens = v0?.loaded_context_length;
     return typeof tokens === "number" && tokens > 0 ? { tokens, source: "lm-studio" } : undefined;
   }
   if (llm.provider === "ollama") {

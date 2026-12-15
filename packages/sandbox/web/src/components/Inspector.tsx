@@ -1,6 +1,9 @@
 import {
   ExternalLink,
   PanelRightClose,
+  ChevronDown,
+  MessageSquare,
+  X,
   AlertCircle,
   AlertTriangle,
   AppWindow,
@@ -28,12 +31,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { dockInspector, isInspectorPopout, openInspectorWindow } from "../popout";
 import { useStore } from "../store";
 import type { MokaEvent, ToolLineage } from "../types";
+import { serverLabel } from "../servers";
+import { eventsOfRun, matchesRun, runFileName, summarizeRuns, type RunSummary } from "../runs";
 import { BreakpointsPanel } from "./Breakpoints";
 import { AgentGraph } from "./AgentGraph";
 import { AgentCheckpoints, AgentState } from "./AgentState";
 import { LlmStep } from "./LlmTrace";
 import { Highlighted } from "./Code";
-import { IconButton, Input, JsonView, Tabs, cn, formatMs } from "./ui";
+import { IconButton, Input, JsonView, Tabs, cn, formatMs, formatNumber } from "./ui";
 
 type Filter = "all" | "llm" | "tools" | "rpc" | "logs" | "graph" | "state";
 
@@ -119,16 +124,24 @@ export function Inspector() {
   const serverName = (id?: string) => {
     const proxied = id?.startsWith("proxy:") ? proxySessions.find((p) => p.serverId === id) : undefined;
     if (proxied) return `${proxied.client} → ${proxied.name}`;
-    return config.mcpServers.find((s) => s.id === id)?.name ?? id;
+    const server = config.mcpServers.find((s) => s.id === id);
+    return server ? serverLabel(server, config.mcpServers) : id;
   };
+
+  // One run at a time (picked here, or from the chat's "Inspect run"), or everything.
+  const runId = useStore((s) => s.inspectorRunId);
+  const runs = useMemo(() => summarizeRuns(source), [source]);
+  const run = runId ? runs.find((r) => r.runId === runId) : undefined;
+  const scoped = useMemo(() => (run ? eventsOfRun(source, run.runId) : source), [source, run]);
+  const runsById = useMemo(() => new Map(runs.map((r) => [r.runId, r])), [runs]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return source.filter(FILTERS[filter]).filter((e) => {
+    return scoped.filter(FILTERS[filter]).filter((e) => {
       if (!q) return true;
       return e.title.toLowerCase().includes(q) || e.kind.includes(q) || (e.data !== undefined && JSON.stringify(e.data).toLowerCase().includes(q));
     });
-  }, [source, filter, query]);
+  }, [scoped, filter, query]);
   const visible = filtered.slice(-600);
   const selected = selectedId ? events.find((e) => e.id === selectedId) : undefined;
 
@@ -152,24 +165,26 @@ export function Inspector() {
     let tokens = 0;
     let tools = 0;
     let errors = 0;
-    for (const e of events) {
+    for (const e of run ? eventsOfRun(events, run.runId) : events) {
       if (e.kind === "run.finish") tokens += (e.data as any)?.totalTokens ?? 0;
       if (e.kind === "tool.call") tools++;
       if (e.level === "error") errors++;
     }
     return { tokens, tools, errors };
-  }, [events]);
+  }, [events, run]);
 
   useEffect(() => {
     const el = listRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [visible.length]);
 
+  // The run on its own when one is picked (named after its message), else everything.
   const download = () => {
-    const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json" });
+    const body = run ? { run: { runId: run.runId, message: run.hasPrompt ? run.label : undefined, model: run.model, startedAt: new Date(run.startedAt).toISOString(), status: run.status, durationMs: run.durationMs, tokens: run.tokens }, events: eventsOfRun(events, run.runId) } : events;
+    const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `moka-trace-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    a.download = run ? runFileName(run) : `moka-trace-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -218,13 +233,17 @@ export function Inspector() {
             <CircleDot className={cn("h-3.5 w-3.5", breakpointCount > 0 && "text-err")} />
             {breakpointCount > 0 && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-err px-1 font-mono text-[9px] leading-[14px] text-white">{breakpointCount}</span>}
           </IconButton>
-          <IconButton label="Download trace" onClick={download} className="h-7 w-7">
+          <IconButton label={run ? "Run map: this run as a graph, with a replay" : "Run map of the latest run"} onClick={() => (run ?? runs[0]) && useStore.getState().openRunMap((run ?? runs[0])!.runId)} className="h-7 w-7" disabled={!runs.length}>
+            <Workflow className="h-3.5 w-3.5" />
+          </IconButton>
+          <IconButton label={run ? "Download this run's events" : "Download all events"} onClick={download} className="h-7 w-7">
             <Download className="h-3.5 w-3.5" />
           </IconButton>
           <IconButton label="Clear" onClick={() => clear()} className="h-7 w-7">
             <Ban className="h-3.5 w-3.5" />
           </IconButton>
         </div>
+        <RunPicker runs={runs} current={run} onPick={(id) => set({ inspectorRunId: id })} />
         <div className="grid grid-cols-3 gap-1.5 text-center">
           <Stat label="tokens" value={stats.tokens.toLocaleString()} />
           <Stat label="tool calls" value={String(stats.tools)} />
@@ -273,16 +292,22 @@ export function Inspector() {
       >
         {visible.length === 0 ? (
           <div className="px-6 py-12 text-center text-[13px] text-muted">
-            {events.length === 0 ? "Events show up here as you chat: model steps, tool calls, and raw MCP JSON-RPC." : "No events match this filter."}
+            {events.length === 0 ? "Events show up here as you chat: model steps, tool calls, and raw MCP JSON-RPC." : run && !query && filter === "all" ? "This run has no events." : "No events match this filter."}
           </div>
         ) : (
           visible.map((e, i) => {
             const m = meta(e);
             const prev = visible[i - 1];
-            const newRun = e.kind === "run.start" && prev;
+            // Listing every run: each starts with what you asked, a click away from just that run.
+            const header = !run && e.kind === "run.start" && e.runId ? runsById.get(e.runId) : undefined;
+            if (header)
+              return (
+                <div key={e.id} className={cn(prev && "mt-1.5 border-t border-line pt-1.5")}>
+                  <RunHeader run={header} onPick={() => set({ inspectorRunId: header.runId })} />
+                </div>
+              );
             return (
               <div key={e.id}>
-                {newRun && <div className="mx-3 my-1.5 border-t border-dashed border-line" />}
                 <button
                   onClick={() => set({ selectedEventId: e.id })}
                   className="group flex w-full items-center gap-2 py-1.5 pr-3 text-left transition-colors hover:bg-panel-2"
@@ -304,6 +329,117 @@ export function Inspector() {
         )}
       </div>
       {paused && <div className="border-t border-line bg-warn/10 px-3 py-1.5 text-center text-[11px] text-warn">Paused — new events are buffered</div>}
+    </div>
+  );
+}
+
+function RunStatus({ run }: { run: RunSummary }) {
+  const warn = run.status === "done" && run.errors > 0;
+  return (
+    <span
+      className={cn("h-1.5 w-1.5 shrink-0 rounded-full", run.status === "error" ? "bg-err" : run.status === "running" ? "animate-pulse bg-accent" : warn ? "bg-warn" : "bg-ok")}
+      title={run.status === "error" ? "Failed" : run.status === "running" ? "Running" : warn ? "Finished, with errors along the way" : "Finished"}
+    />
+  );
+}
+
+function runFacts(run: RunSummary): string {
+  return [
+    new Date(run.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    run.fork ? "fork" : "",
+    run.model ?? "",
+    run.toolCalls ? `${run.toolCalls} tool ${run.toolCalls === 1 ? "call" : "calls"}` : "",
+    run.errors ? `${run.errors} ${run.errors === 1 ? "error" : "errors"}` : "",
+    run.tokens ? `${formatNumber(run.tokens)} tokens` : "",
+    run.durationMs !== undefined ? formatMs(run.durationMs) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A run in the event list: your message, when, and what it took. */
+function RunHeader({ run, onPick }: { run: RunSummary; onPick: () => void }) {
+  return (
+    <button type="button" onClick={onPick} title="Show only this run" className="group flex w-full items-start gap-2 px-3 py-1.5 text-left hover:bg-panel-2">
+      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-soft text-accent">
+        <MessageSquare className="h-3 w-3" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("line-clamp-2 text-[12.5px] font-medium", !run.hasPrompt && "text-muted")}>{run.label}</span>
+        <span className="flex items-center gap-1.5 font-mono text-[10.5px] text-subtle">
+          <RunStatus run={run} />
+          {runFacts(run)}
+        </span>
+      </span>
+      <span className="hidden shrink-0 pt-0.5 text-[11px] text-subtle group-hover:inline">only this run →</span>
+    </button>
+  );
+}
+
+/** Which run the inspector shows: every run, or one, found by what you asked. Newest first. */
+export function RunPicker({ runs, current, onPick, clearable = true }: { runs: RunSummary[]; current?: RunSummary; onPick: (runId: string | undefined) => void; clearable?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const shown = runs.filter((r) => matchesRun(r, query));
+  if (!runs.length) return null;
+  return (
+    <div ref={ref} className="relative">
+      <div className={cn("flex items-center rounded-lg border bg-panel-2/50", current ? "border-accent/40" : "border-line")}>
+        <button type="button" onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left" aria-expanded={open}>
+          <MessageSquare className={cn("h-3.5 w-3.5 shrink-0", current ? "text-accent" : "text-subtle")} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[12.5px] font-medium">{current ? current.label : `All runs (${runs.length})`}</span>
+            {current && <span className="block truncate font-mono text-[10.5px] text-subtle">{runFacts(current)}</span>}
+          </span>
+          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-subtle transition-transform", open && "rotate-180")} />
+        </button>
+        {current && clearable && (
+          <IconButton label="Show all runs" className="mr-1 h-6 w-6" onClick={() => onPick(undefined)}>
+            <X className="h-3.5 w-3.5" />
+          </IconButton>
+        )}
+      </div>
+      {open && (
+        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-line bg-elev shadow-soft">
+          <div className="border-b border-line p-2">
+            <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a run by your message or model…" className="h-8 text-[13px]" />
+          </div>
+          <div className="max-h-80 overflow-y-auto py-1" role="listbox" aria-label="Runs">
+            {clearable && <button type="button" role="option" aria-selected={!current} onClick={() => (onPick(undefined), setOpen(false))} className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] hover:bg-panel-2", !current && "bg-panel-2")}>
+              All runs, in order
+            </button>}
+            {shown.map((r) => (
+              <button
+                key={r.runId}
+                type="button"
+                role="option"
+                aria-selected={current?.runId === r.runId}
+                onClick={() => (onPick(r.runId), setOpen(false), setQuery(""))}
+                className={cn("flex w-full flex-col gap-0.5 px-3 py-1.5 text-left hover:bg-panel-2", current?.runId === r.runId && "bg-panel-2")}
+              >
+                <span className={cn("line-clamp-2 text-[12.5px]", !r.hasPrompt && "text-muted")}>{r.label}</span>
+                <span className="flex items-center gap-1.5 font-mono text-[10.5px] text-subtle">
+                  <RunStatus run={r} />
+                  {runFacts(r)}
+                </span>
+              </button>
+            ))}
+            {!shown.length && <p className="px-3 py-2 text-[12.5px] text-muted">No run matches.</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -334,7 +470,8 @@ export function EventDetail({
   const serverName = (id?: string) => {
     const proxied = id?.startsWith("proxy:") ? proxySessions.find((p) => p.serverId === id) : undefined;
     if (proxied) return `${proxied.client} → ${proxied.name}`;
-    return config.mcpServers.find((s) => s.id === id)?.name ?? id;
+    const server = config.mcpServers.find((s) => s.id === id);
+    return server ? serverLabel(server, config.mcpServers) : id;
   };
   const { answers, byId } = useMemo(() => {
     const answers = new Map<string, MokaEvent[]>();
@@ -348,6 +485,7 @@ export function EventDetail({
   const attempts = useMemo(() => indexAttempts(events), [events]);
   const m = meta(selected);
   const related = selected.runId ? events.filter((e) => e.runId === selected.runId) : [];
+  const runLabel = useMemo(() => (selected.runId ? summarizeRuns(events.filter((e) => e.runId === selected.runId && e.kind === "run.start")).find((r) => r.hasPrompt)?.label : undefined), [events, selected.runId]);
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
@@ -371,7 +509,7 @@ export function EventDetail({
       <div key={selected.id} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         <div className={cn("grid gap-2 text-[12px]", wide ? "grid-cols-4" : "grid-cols-2")}>
           {selected.serverId && <Meta label="Server" value={serverName(selected.serverId)} />}
-          {selected.runId && <Meta label="Run" value={selected.runId} mono />}
+          {selected.runId && <Meta label="Run" value={runLabel ?? selected.runId} mono={!runLabel} />}
           {selected.direction && <Meta label="Direction" value={selected.direction === "out" ? "client → server" : "server → client"} />}
           {selected.level && <Meta label="Level" value={selected.level} />}
         </div>

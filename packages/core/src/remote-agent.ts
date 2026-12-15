@@ -16,6 +16,7 @@ import {
   lastUser,
   parseUiAction,
   previousMeta,
+  promptOf,
   readSse,
   safeJson,
   StepTracker,
@@ -916,7 +917,7 @@ export async function* runRemoteAgent(options: RunRemoteAgentOptions): AsyncGene
   const started = Date.now();
   const { traceparent, traceId } = newTraceparent(runId);
   yield { type: "start", runId, model: agent.name, profileId: `agent:${agent.id}`, tools: 0 };
-  bus.emit({ kind: "run.start", runId, title: `Run started · ${agent.name}`, data: { agent: agent.id, protocol: agent.protocol, url: agent.url, traceId } });
+  bus.emit({ kind: "run.start", runId, title: `Run started · ${agent.name}`, data: { agent: agent.id, protocol: agent.protocol, url: agent.url, traceId, prompt: promptOf(options.messages) } });
   try {
     const run = { ...options, traceparent: options.traceparent ?? traceparent };
     const inner =

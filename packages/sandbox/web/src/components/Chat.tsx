@@ -1,4 +1,7 @@
 import {
+  AlertCircle,
+  CheckCircle2,
+  XCircle,
   AlertTriangle,
   ArrowUp,
   AtSign,
@@ -28,6 +31,7 @@ import { api } from "../api";
 import { uid } from "../runner";
 import { useStore } from "../store";
 import type { Attachment, Part, UiMessage } from "../types";
+import { argPairs, isFlat, resultPreview, resultText } from "../toolText";
 import { DOCX, documentText } from "../extract";
 import { REPO_URL } from "../links";
 import { AUDIO_ACCEPT, ReasoningPicker, RecordButton, isAudioFile } from "./ModelControls";
@@ -240,7 +244,7 @@ function MessageView({ message, live, last }: { message: UiMessage; live: boolea
         {text && (
           // Leaves room on the left for the hover actions.
           <div className="relative max-w-[min(85%,calc(100%-10rem))]">
-            <div className="rounded-2xl rounded-br-md bg-accent-soft px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-fg">{text}</div>
+            <div className="rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-fg">{text}</div>
             {!streaming && (
               // To the left of the bubble, shown on hover: takes no space and covers nothing.
               <div className="absolute right-full bottom-0.5 mr-1.5 flex items-center gap-0.5 whitespace-nowrap text-subtle opacity-0 transition-opacity touch-show group-hover/user:opacity-100 focus-within:opacity-100">
@@ -286,15 +290,15 @@ function MessageView({ message, live, last }: { message: UiMessage; live: boolea
             {/* Remote agents: which node or agent wrote what follows. */}
             {"step" in part && part.step && part.step.id !== (message.parts[i - 1] as { step?: { id: string } } | undefined)?.step?.id && <StepChip step={part.step} />}
             {/* Parts shared with the branch this one was forked from are dimmed. */}
-            <div className={cn("group/part relative", i < inherited && "opacity-60 transition-opacity hover:opacity-100")}>
+            <div className={cn("group/part relative", i < inherited && "opacity-60 transition-opacity hover:opacity-100", part.type === "tool" && consecutiveTool(message.parts, i) && "-mt-1.5")}>
+              {/* The gutter: fork from here, and (tools) pause before this tool next time. Centred on a tool card's row. */}
               {!streaming && part.type !== "attachment" && (
-                <div className="absolute top-0.5 -left-10 hidden opacity-0 transition-opacity group-hover/part:opacity-100 focus-within:opacity-100 md:block">
+                <div className={cn("absolute -left-11 hidden items-center opacity-0 transition-opacity group-hover/part:opacity-100 focus-within:opacity-100 md:flex", part.type === "tool" ? "top-0 h-[34px]" : "top-0.5")}>
                   <ForkMenu message={message} partIndex={i} />
                 </div>
               )}
-              {/* The breakpoint gutter: pause before this tool next time. */}
               {part.type === "tool" && part.serverId && (
-                <div className="absolute top-[11px] -left-[15px] hidden md:block">
+                <div className="absolute top-0 -left-[19px] hidden h-[34px] items-center md:flex">
                   <ToolBreakDot tool={part.tool} />
                 </div>
               )}
@@ -360,15 +364,19 @@ function MessageView({ message, live, last }: { message: UiMessage; live: boolea
               className="hover:text-fg"
               title={hasEvents ? "Show this run in the inspector" : "This run's events are no longer in the inspector"}
               onClick={() => {
-                const first = events.find((e) => e.runId === meta.runId);
-                if (!first) {
+                if (!events.some((e) => e.runId === meta.runId)) {
                   toast("This run's events aren't in the inspector anymore. Events are kept in memory, so they're cleared when Moka restarts or you press Clear.");
                   return;
                 }
-                useStore.getState().inspect(first.id);
+                useStore.getState().inspectRun(meta.runId!);
               }}
             >
               Inspect run →
+            </button>
+          )}
+          {meta.runId && hasEvents && (
+            <button className="hover:text-fg" title="See this run as a graph, with a replay" onClick={() => useStore.getState().openRunMap(meta.runId!)}>
+              Run map →
             </button>
           )}
           {text && <CopyButton text={text} className="h-6 w-6" />}
@@ -384,6 +392,12 @@ export function tokensPerSecond(meta: NonNullable<UiMessage["meta"]>, toolParts:
   if (toolParts > 0 || !out || out < 8 || meta.durationMs === undefined || meta.firstTokenMs === undefined) return undefined;
   const seconds = (meta.durationMs - meta.firstTokenMs) / 1000;
   return seconds >= 0.2 ? Math.round(out / seconds) : undefined;
+}
+
+/** A tool call right after another (with no UI in between): drawn as one list. */
+function consecutiveTool(parts: Part[], i: number): boolean {
+  const prev = parts[i - 1];
+  return prev?.type === "tool" && !prev.ui && prev.status !== "running";
 }
 
 function PartView({ part, messageId, live }: { part: Part; messageId: string; live: boolean }) {
@@ -523,58 +537,126 @@ function AttemptBadge({ part }: { part: Extract<Part, { type: "tool" }> }) {
   return null;
 }
 
+/** What kind of failure it was, in words, above the error itself. */
+function failureTitle(errorClass?: string): string {
+  switch (errorClass) {
+    case "timeout":
+      return "Timed out waiting for the server";
+    case "cancelled":
+      return "Cancelled";
+    case "transport":
+      return "Couldn't reach the server";
+    case "protocol":
+      return "The server answered with a protocol error";
+    case "input":
+      return "The arguments didn't match the tool's schema";
+    case "unknown-tool":
+      return "No tool by that name";
+    case "declined":
+      return "You declined this call";
+    default:
+      return "The tool returned an error";
+  }
+}
+
 export function ToolCard({ part }: { part: Extract<Part, { type: "tool" }> }) {
   const approval = usePendingApproval(part.id);
   const [open, setOpen] = useState(false);
+  const [raw, setRaw] = useState(false);
   const running = part.status === "running";
+  const failed = part.status === "error" || !!part.isError;
   const progress = useToolProgress(part.id, running);
   const elapsed = useElapsed(running);
-  const inputPreview = useMemo(() => {
-    const s = JSON.stringify(part.input ?? {});
-    return s === "{}" ? "" : s.length > 80 ? `${s.slice(0, 80)}…` : s;
-  }, [part.input]);
+  const args = useMemo(() => argPairs(part.input), [part.input]);
+  const preview = useMemo(() => (running ? undefined : resultPreview(part.output)), [part.output, running]);
+  const text = useMemo(() => (open ? resultText(part.output) : undefined), [part.output, open]);
+  const expanded = open || !!approval;
   return (
     <div
       id={`tool-${part.id}`}
       className={cn(
-        "overflow-hidden rounded-xl border bg-panel transition-colors",
-        approval ? "border-warn/50" : part.status === "error" ? "border-err/30" : running ? "border-accent/40" : "border-line",
+        "overflow-hidden rounded-lg border transition-colors",
+        approval ? "border-warn/50 bg-warn/[0.04]" : running ? "border-accent/40 bg-accent/[0.03]" : "border-line/70 bg-panel-2/30 hover:bg-panel-2/60",
       )}
     >
-      <button className="flex w-full items-center gap-2.5 px-3 py-2 text-left" onClick={() => setOpen(!open)}>
-        <div
-          className={cn(
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
-            part.status === "error" ? "bg-err/10 text-err" : running ? "text-accent" : "bg-ok/10 text-ok",
+      <button className="flex h-8 w-full items-center gap-2 px-2.5 text-left" onClick={() => setOpen(!open)} aria-expanded={expanded}>
+        <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center", failed ? "text-err" : running ? "text-accent" : "text-ok")}>
+          {running ? <Spinner /> : failed ? <XCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+        </span>
+        <span className="shrink-0 font-mono text-[12.5px] font-medium" title={`${part.tool} · ${part.source}`}>
+          {part.tool}
+        </span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden">
+          {!expanded && args.pairs.length > 0 && (
+            <span className="truncate text-[12px] text-muted">
+              {args.pairs.map(([k, v], i) => (
+                <span key={i} className={cn(i > 0 && "ml-2.5")}>
+                  {k && <span className="text-subtle">{k} </span>}
+                  <span className="text-fg/80">{v}</span>
+                </span>
+              ))}
+              {args.more > 0 && <span className="ml-2.5 text-subtle">+{args.more}</span>}
+            </span>
           )}
-        >
-          {running ? <Spinner /> : part.source === "skills" ? <Sparkles className="h-3.5 w-3.5" /> : <Wrench className="h-3.5 w-3.5" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-[13px]">
-            <span className="font-mono font-medium">{part.tool}</span>
-            <span className="truncate text-subtle">{part.source}</span>
-          </div>
-          {!open && inputPreview && <div className="truncate font-mono text-[11px] text-subtle">{inputPreview}</div>}
-        </div>
+        </span>
+        {!expanded && preview && (
+          <span className={cn("hidden max-w-[40%] min-w-0 shrink truncate text-[12px] sm:inline", failed ? "text-err/90" : "text-subtle")} title={preview}>
+            {failed ? preview : `→ ${preview}`}
+          </span>
+        )}
         {approval && <Badge tone="warn">waiting for you</Badge>}
         {part.edited && <Badge tone="violet">✎ edited {part.edited}</Badge>}
         <AttemptBadge part={part} />
-        {part.durationMs !== undefined && <span className="font-mono text-[11px] text-subtle">{formatMs(part.durationMs)}</span>}
-        <ChevronRight className={cn("h-3.5 w-3.5 text-subtle transition-transform", open && "rotate-90")} />
+        {part.durationMs !== undefined && <span className="shrink-0 font-mono text-[10.5px] text-subtle">{formatMs(part.durationMs)}</span>}
+        <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-subtle transition-transform", expanded && "rotate-90")} />
       </button>
-      {(open || approval) && (
-        <div className="space-y-2 border-t border-line bg-panel-2/40 p-3">
+      {expanded && (
+        <div className="space-y-3 border-t border-line/70 px-3 pt-2.5 pb-3">
+          <div className="flex items-center gap-2 text-[11px] text-subtle">
+            <span>{part.source}</span>
+            {part.name !== part.tool && <span className="font-mono">{part.name}</span>}
+            <span className="flex-1" />
+            {part.output !== undefined && (
+              <button type="button" className="hover:text-fg" onClick={() => setRaw(!raw)}>
+                {raw ? "Readable" : "Raw JSON"}
+              </button>
+            )}
+          </div>
           <div>
-            <div className="mb-1 text-[11px] font-medium tracking-wide text-subtle uppercase">Input</div>
-            <JsonView value={part.input ?? {}} maxHeight="14rem" />
+            <div className="mb-1 text-[11px] font-medium tracking-wide text-subtle uppercase">Arguments</div>
+            {!raw && isFlat(part.input) && Object.keys(part.input).length > 0 ? (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-panel-2/60 px-3 py-2 text-[12.5px]">
+                {Object.entries(part.input).map(([k, v]) => (
+                  <Fragment key={k}>
+                    <dt className="font-mono text-subtle">{k}</dt>
+                    <dd className="min-w-0 font-mono break-words whitespace-pre-wrap">{typeof v === "string" ? v : JSON.stringify(v)}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            ) : (
+              <JsonView value={part.input ?? {}} maxHeight="14rem" />
+            )}
           </div>
           {part.output !== undefined && (
             <div>
-              <div className={cn("mb-1 text-[11px] font-medium tracking-wide uppercase", part.isError ? "text-err" : "text-subtle")}>
-                {part.isError ? "Error" : "Output"}
-              </div>
-              <JsonView value={part.output} maxHeight="18rem" />
+              <div className="mb-1 text-[11px] font-medium tracking-wide text-subtle uppercase">{failed ? "Error" : "Result"}</div>
+              {!raw && failed && text !== undefined ? (
+                <div className="flex items-start gap-2.5 rounded-md border border-err/20 bg-err/[0.06] px-3 py-2.5">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-err" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] font-medium text-fg">{failureTitle(part.errorClass)}</p>
+                    <p className="mt-0.5 text-[13px] break-words whitespace-pre-wrap text-muted">{text}</p>
+                  </div>
+                  <CopyButton text={text} className="h-6 w-6 shrink-0 opacity-60 hover:opacity-100" />
+                </div>
+              ) : !raw && text !== undefined ? (
+                <div className="relative">
+                  <pre className="max-h-72 overflow-auto rounded-md bg-panel-2/60 px-3 py-2 font-mono text-[12.5px] break-words whitespace-pre-wrap">{text}</pre>
+                  <CopyButton text={text} className="absolute top-1 right-1 h-6 w-6 opacity-60 hover:opacity-100" />
+                </div>
+              ) : (
+                <JsonView value={part.output} maxHeight="18rem" />
+              )}
             </div>
           )}
         </div>

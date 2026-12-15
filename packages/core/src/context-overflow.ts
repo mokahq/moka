@@ -28,6 +28,8 @@ export interface PromptSize {
   system: number;
   tools: Array<{ source: string; count: number; tokens: number }>;
   conversation: number;
+  /** The biggest tool result in the conversation, when one is. */
+  largest?: { tool: string; tokens: number };
 }
 
 const fmt = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString("en-US"));
@@ -58,7 +60,7 @@ export async function loadedContextLength(llm: LlmProfile, fetcher: typeof fetch
  * took the room, and how to fix it for their kind of model. The provider's own
  * words come last.
  */
-export function explainContextOverflow(llm: LlmProfile, size: PromptSize, original: string | undefined, window?: ContextWindow | number): string {
+export function explainContextOverflow(llm: LlmProfile, size: PromptSize, original: string | undefined, window?: ContextWindow | number, learned = false): string {
   if (typeof window === "number") window = { tokens: window, source: "lm-studio" };
   const tools = [...size.tools].sort((a, b) => b.tokens - a.tokens);
   const toolTotal = tools.reduce((n, t) => n + t.tokens, 0);
@@ -67,7 +69,7 @@ export function explainContextOverflow(llm: LlmProfile, size: PromptSize, origin
   const parts = [
     toolCount ? `≈${fmt(toolTotal)} for ${toolCount} tool definitions${tools[0] ? ` (${tools.slice(0, 3).map((t) => `${t.source} ≈${fmt(t.tokens)}`).join(", ")})` : ""}` : "",
     size.system ? `≈${fmt(size.system)} for the system prompt, skills and server instructions` : "",
-    `≈${fmt(size.conversation)} for the conversation`,
+    `≈${fmt(size.conversation)} for the conversation${size.largest && size.largest.tokens > size.conversation / 3 && size.largest.tokens > 2000 ? `, of which ≈${fmt(size.largest.tokens)} is one ${size.largest.tool.replace(/^.*?__/, "")} result` : ""}`,
   ].filter(Boolean);
   const known = !window
     ? ""
@@ -75,7 +77,9 @@ export function explainContextOverflow(llm: LlmProfile, size: PromptSize, origin
       ? ` LM Studio loaded it with a ${fmt(window.tokens)}-token context.`
       : window.source === "ollama"
         ? ` Ollama loaded it with a ${fmt(window.tokens)}-token context.`
-        : window.source === "setting"
+        : window.source === "reported"
+          ? ` The server reports a ${fmt(window.tokens)}-token context window.`
+          : window.source === "setting"
           ? ` Its context window is set to ${fmt(window.tokens)} tokens (Settings → Models → Advanced).`
           : ` Its context window is ${fmt(window.tokens)} tokens.`;
   const fix = isLmStudio(llm)
@@ -83,6 +87,8 @@ export function explainContextOverflow(llm: LlmProfile, size: PromptSize, origin
     : llm.provider === "ollama"
       ? "In Ollama, raise the context: set num_ctx on the model, or start it with OLLAMA_CONTEXT_LENGTH=16384 (or more)."
       : "Use a model with a larger context window.";
+  const bigResult = size.largest && size.largest.tokens > size.conversation / 3 && size.largest.tokens > 2000;
+  const retry = learned ? ` Moka now knows this window and cuts oversized tool results to fit it: Retry should go through.` : bigResult ? ` A tool returned more than fits: ask for a narrower result (a page section instead of the whole page, a deeper path).` : "";
   const sent = original === undefined ? `Moka didn't send it: the prompt is about ${fmt(total)} tokens` : `Moka sent about ${fmt(total)} tokens`;
-  return `${llm.name} (${llm.model}) can't fit the prompt in its context window.${known} ${sent}: ${parts.join(", ")}. ${fix} Or hide tools this workspace doesn't need (the context budget shows what each one costs).${original === undefined ? "" : ` (${original})`}`;
+  return `${llm.name} (${llm.model}) can't fit the prompt in its context window.${known} ${sent}: ${parts.join(", ")}.${retry} ${bigResult ? "" : `${fix} Or hide tools this workspace doesn't need (the context budget shows what each one costs).`}${original === undefined ? "" : ` (${original})`}`.replace(/ {2,}/g, " ");
 }

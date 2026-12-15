@@ -18,6 +18,7 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-bubble: var(--bubble);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-err: var(--err);
@@ -43,28 +44,32 @@
   --err: #d6453d;
   --info: #2f7ad8;
   --violet: #7c5ce0;
+  --bubble: var(--accent-soft);
   --shadow: 0 1px 2px rgb(40 20 10 / 0.04), 0 8px 24px -12px rgb(40 20 10 / 0.12);
 }
 
 .dark {
-  --bg: #0f0c0b;
-  --panel: #161211;
-  --panel-2: #1c1716;
-  --elev: #211b19;
-  --line: #2a2320;
-  --line-strong: #3a312d;
-  --fg: #f3ece6;
-  --muted: #a8998f;
-  --subtle: #6f625a;
-  --accent: #eb9a5c;
-  --accent-fg: #1a0f08;
-  --accent-soft: #2e1f16;
-  --ok: #3ccf91;
-  --warn: #f0b43c;
-  --err: #ff6b61;
-  --info: #6aa7ff;
-  --violet: #a58bff;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  /* Neutral, layered surfaces (a hint of warmth, no brown cast), quiet borders, and status
+     colors toned down so the accent and the content lead. */
+  --bg: #0c0c0d;
+  --panel: #121214;
+  --panel-2: #19191c;
+  --elev: #1e1e22;
+  --line: #26262b;
+  --line-strong: #35353b;
+  --fg: #ececef;
+  --muted: #a1a1aa;
+  --subtle: #6c6c76;
+  --accent: #d99a72;
+  --accent-fg: #1a0e06;
+  --accent-soft: #211e1c;
+  --bubble: #222226;
+  --ok: #5ec496;
+  --warn: #e3b053;
+  --err: #ef7469;
+  --info: #79a9f2;
+  --violet: #aa95f6;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 16px 40px -16px rgb(0 0 0 / 0.7);
 }
 
 html,

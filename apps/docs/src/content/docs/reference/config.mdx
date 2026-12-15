@@ -52,7 +52,7 @@ Missing variables resolve to an empty string.
 | `temperature` | number? | 0–2 |
 | `maxOutputTokens` | integer? | |
 | `contextWindow` | integer? | Tokens the model reads and writes per request. Unset: detected from LM Studio, Ollama or OpenRouter, or the published size of well-known hosted models. Used to check prompts before sending and in the context budget. See [models](/guides/models/#context-window) |
-| `timeoutMs` | integer? | How long to wait for the model before ending the run with an error: for the start of each reply, and (up to 2 minutes) for a pause mid-reply. Default 300000 (5 minutes). Time spent in tools and approvals doesn't count |
+| `timeoutMs` | integer? | How long to wait for the model before ending the run with an error: for its first output after each request (a local model reads the whole prompt first), and for a pause mid-reply. Default 300000 (5 minutes) for the first output and 120000 for a pause; when set, it covers both. Time spent in tools and approvals doesn't count |
 | `providerOptions` | object? | Passed to the AI SDK as `providerOptions` (they win over Moka's reasoning options) |
 | `reasoning` | `auto` · `off` · `low` · `medium` · `high`? | Show the model's thinking in the chat. `auto` (default) asks for it where the model can reason; a level also sets the effort; `off` asks the model not to think. See [chat](/guides/chat/#see-how-the-model-thinks) |
 | `kind` | `chat` · `transcription`? | What the model is for. Unset: detected from its name (Whisper, Parakeet… are `transcription`). A [transcription](/guides/speech-to-text/) model takes audio and replies with its text |

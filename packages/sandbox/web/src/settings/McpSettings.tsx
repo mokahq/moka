@@ -7,6 +7,7 @@ import { Badge, Button, Empty, Field, Input, JsonView, KeyValueEditor, Modal, Se
 import { useStore } from "../store";
 import type { HttpExchange, McpServerConfig, McpServerState } from "../types";
 import { FormFooter, ListItem, MasterDetail, Section } from "./Settings";
+import { recordedAt, replayOf, serverLabel } from "../servers";
 import { TestingSection } from "./TestingSection";
 
 interface GalleryItem {
@@ -118,8 +119,14 @@ export function McpSettings() {
                   active={selected === s.id}
                   onClick={() => setSelected(s.id)}
                   left={<StatusDot status={state?.status ?? "idle"} />}
-                  title={s.name}
-                  subtitle={s.transport === "stdio" ? [s.command, ...(s.args ?? [])].join(" ") : s.url}
+                  title={serverLabel(s, config.mcpServers)}
+                  subtitle={
+                    s.command === "moka:mock"
+                      ? `Replay${replayOf(s, config.mcpServers) ? ` of ${config.mcpServers.find((x) => x.id === replayOf(s, config.mcpServers))?.name}` : ""}${recordedAt(s) ? ` · recorded ${recordedAt(s)}` : ""}`
+                      : s.transport === "stdio"
+                        ? [s.command, ...(s.args ?? [])].join(" ")
+                        : s.url
+                  }
                   right={state?.status === "connected" ? <span className="font-mono text-[11px] text-subtle">{state.tools.length}</span> : undefined}
                 />
               );

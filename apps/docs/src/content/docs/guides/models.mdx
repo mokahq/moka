@@ -80,16 +80,18 @@ How many tokens the model can read and write in one request. Moka finds it when 
 
 | Model | Where the number comes from |
 |---|---|
-| LM Studio | The context the model is loaded with (`loaded_context_length`) |
+| LM Studio | The context the model is loaded with (`/api/v1/models`, or `/api/v0` on older versions). A model that isn't loaded yet is unknown |
 | Ollama | The context of the loaded model (`/api/ps`). A model that isn't loaded yet is unknown |
 | OpenRouter | Its model list (`context_length`) |
 | OpenAI, Anthropic, Gemini, Azure | The size the provider publishes for well-known models (GPT-5, GPT-4.1, Claude, Gemini) |
+| Any server | The window it reports when a prompt is too big ("maximum context length is 262144 tokens"), remembered until Moka restarts |
 
 Set **Context window** on the model to use your own number instead, or for any other server. The field shows what Moka detected.
 
 With a context window known, Moka:
 
 - **Checks before sending.** A prompt clearly bigger than the window (system prompt, tool definitions and conversation, estimated) ends the run with what took the room and how to fix it, instead of being sent. Ollama cuts an oversized prompt without saying so, which makes the model forget its instructions or tools. A prompt that fits but leaves little room for the reply (**Max output tokens**, when set) is a warning in the inspector's log.
+- **Cuts tool results that don't fit.** A page snapshot or a directory tree can be hundreds of thousands of tokens. Before each model step, the biggest tool results are cut down to fit, keeping their start and end, with a note telling the model what was cut. The chat and the inspector still show the whole result, and the inspector's log says what was cut.
 - **Shows it in the [context budget](/guides/mcp-servers/#context-budget):** what share of the window the tools and system prompt take before the conversation starts.
 
 <Aside>
@@ -101,7 +103,7 @@ Ollama's OpenAI-compatible API can't change the context a model runs with, so Mo
 Toggle **Advanced** in the model form:
 
 - **Temperature** and **Max output tokens** — leave unset for provider defaults.
-- **Timeout** — how long to wait for the model to start answering, or to go on after a pause mid-reply (default 300 seconds).
+- **Timeout** — how long to wait for the model's first output and for a pause mid-reply. Default: 5 minutes for the first output, 2 minutes for a pause; a Timeout you set covers both. A local model sends nothing while it reads the prompt, which gets long after a few tool calls: raise it for big models on modest hardware.
 - **Custom headers** — sent with every request; values support `env:` and `${VAR}`.
 - **Use Chat Completions API** (OpenAI only) — Moka uses the Responses API by default; switch for older models or proxies.
 - **Provider options (JSON)** — passed straight through as AI SDK `providerOptions`:

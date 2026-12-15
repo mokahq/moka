@@ -15,7 +15,7 @@ function fakeFetch(routes: Record<string, unknown>) {
   return { fetcher, asked };
 }
 
-afterEach(() => clearContextWindowCache());
+afterEach(() => clearContextWindowCache({ reported: true }));
 
 describe("context window", () => {
   it("uses the model's own setting first, without asking anyone", async () => {
@@ -39,7 +39,22 @@ describe("context window", () => {
     expect(await resolveContextWindow(lm, {}, fetcher)).toEqual({ tokens: 4096, source: "lm-studio" });
     // Cached for a minute.
     await resolveContextWindow(lm, {}, fetcher);
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2); // /api/v1/models (newer LM Studio), then /api/v0
+  });
+
+  it("reads LM Studio 0.4's /api/v1/models: the loaded instance's context length", async () => {
+    const { fetcher } = fakeFetch({
+      "/api/v1/models": {
+        models: [
+          { key: "qwen/qwen3-8b", loaded_instances: [], max_context_length: 40960 },
+          { key: "qwen3.8-27b-mlx", loaded_instances: [{ id: "qwen3.8-27b-mlx", config: { context_length: 65536 } }], max_context_length: 262144 },
+        ],
+      },
+    });
+    expect(await resolveContextWindow(profile({ name: "LM Studio", model: "qwen3.8-27b-mlx", baseURL: "http://mac.local:1234/v1" }), {}, fetcher)).toEqual({ tokens: 65536, source: "lm-studio" });
+    // Not loaded (LM Studio loads it on the first request, with its own settings): unknown, not the model's maximum.
+    clearContextWindowCache();
+    expect(await resolveContextWindow(profile({ name: "LM Studio", model: "qwen/qwen3-8b", baseURL: "http://mac.local:1234/v1" }), {}, fetcher)).toBeUndefined();
   });
 
   it("asks Ollama for the loaded model's context, matching names with or without a tag", async () => {

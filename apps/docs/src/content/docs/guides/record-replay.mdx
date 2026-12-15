@@ -15,7 +15,7 @@ Headers and environment variables are never written. Tool arguments and results 
 
 ## Replay as a server
 
-The **Proxy** view lists your recordings. **Replay** adds a server that answers from the recording and connects it in the current workspace. Proxy sessions have a **Replay as server** button too.
+The **Proxy** view lists your recordings, one per connection. Click one to see what it holds: each request with its answer (params, result or error, and how long it took), with a switch to show only tool calls. **Replay** adds a server that answers from the recording and connects it in the current workspace. The replay takes the live server's place in the workspace, so the model sees each tool once; the sidebar marks it **replay**, and **use live** switches back. Replaying the same recording again reuses its server, and replaying another recording of the same server replaces the first replay. Proxy sessions have a **Replay as server** button too.
 
 ```json title="moka.json"
 { "id": "mock-github", "name": "GitHub (replay)", "transport": "stdio", "command": "moka:mock", "args": ["/Users/me/.moka/recordings/github/2026-10-28T09-12-44-120Z.jsonl"] }
