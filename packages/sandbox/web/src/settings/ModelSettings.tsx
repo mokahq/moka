@@ -436,7 +436,7 @@ function ModelForm({ initial }: { initial: LlmProfile }) {
                   placeholder="provider default"
                 />
               </Field>
-              <Field label="Timeout (seconds)" hint="How long to wait for the model to start answering, or to go on after a pause.">
+              <Field label="Timeout (seconds)" hint={timeoutHint(draft.timeoutMs)}>
                 <Input
                   type="number"
                   min={1}
@@ -535,7 +535,7 @@ function ContextWindowField({ profile, value, onChange }: { profile: LlmProfile;
   const hint = detected
     ? `${formatNumber(detected.tokens)} tokens ${CONTEXT_WINDOW_SOURCE[detected.source]}${value ? "; this setting wins" : ". Leave empty to use that"}.${ollama}`
     : detected === null
-      ? `Not detected${profile.provider === "ollama" ? " (load the model in Ollama first)" : ""}. Set it so Moka can warn before a prompt won't fit.${ollama}`
+      ? `Not detected${profile.provider === "ollama" ? " (load the model in Ollama first)" : /lm ?studio/i.test(profile.name) || /:1234\b/.test(profile.baseURL ?? "") ? " (load the model in LM Studio first)" : ""}. Set it so Moka can warn before a prompt won't fit.${ollama}`
       : "Checking…";
   return (
     <Field label="Context window (tokens)" className="sm:col-span-2" hint={hint}>
@@ -547,4 +547,13 @@ function ContextWindowField({ profile, value, onChange }: { profile: LlmProfile;
       </div>
     </Field>
   );
+}
+
+/** What the timeout covers, and the value in words (60000 seconds is easy to mistype for milliseconds). */
+function timeoutHint(ms?: number): string {
+  const base = "How long to wait for the model's first output (a local model reads the whole prompt first) and for a pause mid-reply. Default: 5 minutes, and 2 minutes for a pause.";
+  if (!ms) return base;
+  const s = ms / 1000;
+  const words = s < 120 ? `${s} seconds` : s < 7200 ? `${+(s / 60).toFixed(1)} minutes` : s < 172_800 ? `${+(s / 3600).toFixed(1)} hours` : `${Math.round(s / 86_400)} days`;
+  return `${words}, for the first output and for a pause mid-reply.${s >= 86_400 ? " That's more than a day: did you mean milliseconds?" : ""}`;
 }

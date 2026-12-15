@@ -14,7 +14,9 @@ import { PreviewPane } from "./components/Preview";
 import { ProxyView } from "./components/ProxyView";
 import { StudioView } from "./components/Studio";
 import { Button, Input, Spinner, cn, isPhone as isPhoneNow, useIsPhone, useMediaQuery } from "./components/ui";
-import { dockInspector, isInspectorPopout, onInspectorDock, onInspectorSelect } from "./popout";
+import { ResizeHandle, usePanelWidth } from "./components/Resizable";
+import { RunMap } from "./components/RunMap";
+import { dockInspector, isInspectorPopout, onInspectorDock, onInspectorRun, onInspectorSelect } from "./popout";
 import { Settings } from "./settings/Settings";
 import { useStore } from "./store";
 
@@ -24,6 +26,12 @@ export function App() {
   const fatal = useStore((s) => s.fatal);
   const init = useStore((s) => s.init);
   const view = useStore((s) => s.view);
+  // The run map has its own details panel: the inspector steps aside while it's open.
+  const runMapOpen = useStore((s) => Boolean(s.runMapId));
+  // Going to another view closes the run map.
+  useEffect(() => {
+    useStore.getState().set({ runMapId: undefined });
+  }, [view]);
   const sidebarOpen = useStore((s) => s.sidebarOpen);
   const inspectorOpen = useStore((s) => s.inspectorOpen);
   const presenter = useStore((s) => s.presenter);
@@ -35,6 +43,9 @@ export function App() {
   const phone = useIsPhone();
   // Tablets and small laptops: beside the chat, the inspector would leave it too narrow to read.
   const narrow = useMediaQuery("(max-width: 1279px)");
+  // Drag the edges of the sidebar and the inspector; the chat keeps at least ~420px.
+  const sidebar = usePanelWidth("moka.sidebarWidth", 256, 200, () => Math.min(480, window.innerWidth - 640));
+  const inspector = usePanelWidth("moka.inspectorWidth", 380, 300, () => (narrow ? window.innerWidth - 48 : Math.min(900, window.innerWidth - 420 - (sidebarOpen ? sidebar.width : 0))));
   const sessionId = useStore((s) => s.session.id);
 
   useEffect(() => {
@@ -126,15 +137,20 @@ export function App() {
               </div>
             </>
           ) : (
-            <Sidebar />
+            <div className="relative shrink-0" style={{ width: sidebar.width }}>
+              <Sidebar />
+              <ResizeHandle side="right" label="Resize the sidebar" width={sidebar.width} onWidth={sidebar.setWidth} onDone={sidebar.save} onReset={sidebar.reset} />
+            </div>
           ))}
-        <main className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg", previewing && "md:min-w-[440px]")}>
+        <main className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg", previewing && "md:min-w-[440px]")}>
           {view === "chat" && <ChatView />}
           {view === "compare" && <CompareView />}
           {view === "tools" && <ToolRunner />}
           {view === "tests" && <TestsView />}
           {view === "studio" && <StudioView />}
           {view === "proxy" && <ProxyView />}
+          {/* The run map opens over the page, inside the app: the top bar and sidebar stay. */}
+          <RunMap embedded />
         </main>
         {previewing && <PreviewPane />}
         {/* An agent's graph, pinned next to the chat. */}
@@ -144,17 +160,19 @@ export function App() {
           </aside>
         )}
         {/* The Proxy tab shows its own, wider detail pane. */}
-        {inspectorOpen && !presenter && view !== "proxy" && (
+        {inspectorOpen && !presenter && view !== "proxy" && !runMapOpen && (
           // Beside the page; on a phone, over it (the top bar's inspector button closes it).
           <aside
             className={
               phone
                 ? "absolute inset-0 z-40 flex flex-col bg-panel"
                 : narrow
-                  ? "absolute inset-y-0 right-0 z-30 flex w-[380px] max-w-full flex-col border-l border-line bg-panel shadow-soft"
-                  : "w-[380px] shrink-0 border-l border-line bg-panel/60"
+                  ? "absolute inset-y-0 right-0 z-30 flex max-w-full flex-col border-l border-line bg-panel shadow-soft"
+                  : "relative shrink-0 border-l border-line bg-panel/60"
             }
+            style={phone ? undefined : { width: inspector.width }}
           >
+            {!phone && <ResizeHandle side="left" label="Resize the inspector" width={inspector.width} onWidth={inspector.setWidth} onDone={inspector.save} onReset={inspector.reset} />}
             <Inspector />
           </aside>
         )}
@@ -207,7 +225,9 @@ function InspectorWindow() {
     // Closing this window puts the inspector back in the main one.
     const onClose = () => dockInspector(useStore.getState().selectedEventId, false);
     window.addEventListener("pagehide", onClose);
-    const stop = onInspectorSelect((selectedEventId) => set({ selectedEventId }));
+    const stopRun = onInspectorRun((inspectorRunId) => set({ inspectorRunId, selectedEventId: undefined }));
+    const stopSelect = onInspectorSelect((selectedEventId) => set({ selectedEventId }));
+    const stop = () => (stopRun(), stopSelect());
     return () => {
       window.removeEventListener("pagehide", onClose);
       stop();
@@ -216,6 +236,7 @@ function InspectorWindow() {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-panel">
       <Inspector />
+      <RunMap />
       <Toasts />
     </div>
   );

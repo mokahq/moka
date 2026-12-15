@@ -631,6 +631,15 @@ export function createApp(options: ServerOptions): Hono {
     recordings.sort((a, b) => b.at - a.at);
     return c.json({ dir, recordings });
   });
+  // One recording's messages, requests paired with their responses, for the Recording view.
+  app.get("/api/recordings/view", async (c) => {
+    const file = c.req.query("file") ?? "";
+    const dir = options.recordingsDir;
+    if (!dir || !file.endsWith(".jsonl") || path.relative(dir, path.resolve(file)).startsWith("..")) return badRequest(c, "Not a recording");
+    const text = await readFile(path.resolve(file), "utf8").catch(() => undefined);
+    if (text === undefined) return c.json({ error: "Recording not found" }, 404);
+    return c.json(readRecording(text));
+  });
   app.delete("/api/recordings", async (c) => {
     const file = c.req.query("file") ?? "";
     const dir = options.recordingsDir;
@@ -776,13 +785,82 @@ export function createApp(options: ServerOptions): Hono {
 }
 
 /** Keep the event stream light: truncate huge payloads (e.g. base64 images). */
-function safeEvent<T extends { data?: unknown }>(event: T): T {
+export function safeEvent<T extends { data?: unknown }>(event: T): T {
   if (event.data === undefined) return event;
   const json = JSON.stringify(event.data);
   if (json.length <= 200_000) return event;
-  return { ...event, data: { truncated: true, preview: json.slice(0, 20_000), bytes: json.length } };
+  // Keep the small fields that tie the event to the rest (a tool call's id, its error class, its retry lineage).
+  const keep: Record<string, unknown> = {};
+  if (event.data && typeof event.data === "object" && !Array.isArray(event.data)) {
+    for (const [k, v] of Object.entries(event.data as Record<string, unknown>)) {
+      if (v === null || typeof v !== "object" ? String(v).length <= 200 : k === "lineage" || k === "usage") keep[k] = v;
+    }
+  }
+  return { ...event, data: { ...keep, truncated: true, preview: json.slice(0, 20_000), bytes: json.length } };
 }
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+}
+
+export interface RecordedCall {
+  /** "out": Moka asked the server; "in": the server asked Moka (sampling, elicitation) or notified it. */
+  dir: "out" | "in";
+  method: string;
+  /** The tool, prompt or resource it was about. */
+  target?: string;
+  params?: unknown;
+  result?: unknown;
+  error?: { code?: number; message?: string };
+  /** Milliseconds from the start of the recording. */
+  at: number;
+  ms?: number;
+  notification?: boolean;
+}
+
+/** A recording (the proxy's session-log format): what started it, and each call with its answer. */
+export function readRecording(text: string, max = 2000): { start?: Record<string, unknown>; calls: RecordedCall[]; truncated: boolean } {
+  let start: Record<string, unknown> | undefined;
+  const calls: Array<RecordedCall & { t: number }> = [];
+  const open = new Map<string, RecordedCall & { t: number }>();
+  let t0: number | undefined;
+  let truncated = false;
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let entry: any;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry.type === "start") {
+      start = entry;
+      t0 ??= entry.t;
+      continue;
+    }
+    if (entry.type !== "msg" || !entry.msg) continue;
+    t0 ??= entry.t;
+    const msg = entry.msg;
+    const dir: "out" | "in" = entry.dir === "in" ? "in" : "out";
+    if (msg.method) {
+      if (calls.length >= max) {
+        truncated = true;
+        continue;
+      }
+      const p = msg.params ?? {};
+      const target = p.name ?? p.uri ?? p.ref?.name ?? undefined;
+      const call: RecordedCall & { t: number } = { dir, method: msg.method, ...(target ? { target: String(target) } : {}), ...(msg.params !== undefined ? { params: msg.params } : {}), at: entry.t - t0!, t: entry.t, ...(msg.id == null ? { notification: true } : {}) };
+      calls.push(call);
+      if (msg.id != null) open.set(`${dir}:${msg.id}`, call);
+    } else if (msg.id != null) {
+      // A response answers a request that went the other way.
+      const call = open.get(`${dir === "in" ? "out" : "in"}:${msg.id}`);
+      if (!call) continue;
+      open.delete(`${dir === "in" ? "out" : "in"}:${msg.id}`);
+      call.ms = entry.t - call.t;
+      if (msg.error) call.error = msg.error;
+      else call.result = msg.result;
+    }
+  }
+  return { start, calls: calls.map(({ t: _t, ...c }) => c), truncated };
 }

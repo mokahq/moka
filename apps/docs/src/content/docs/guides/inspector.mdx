@@ -4,12 +4,32 @@ description: See every model step, tool call, token and JSON-RPC message.
 ---
 
 import chatGif from "../../../../../../docs/assets/chat.gif";
+import runMapGif from "../../../../../../docs/assets/run-map.gif";
 import modelStep from "../../../assets/inspector-model-step.png";
 import { Aside } from "@astrojs/starlight/components";
 
-The inspector (right panel, <kbd>⌘</kbd> <kbd>I</kbd>) streams everything Moka does, live.
+The inspector (right panel, <kbd>⌘</kbd> <kbd>I</kbd>) streams everything Moka does, live. Drag its left edge to make it wider or narrower (double-click the edge to reset); the chat sidebar resizes the same way.
 
 <img src={chatGif.src} width={chatGif.width} height={chatGif.height} alt="A chat with MCP tool calls, then the paired JSON-RPC request and response in the inspector" />
+
+## Runs
+
+Each run starts with the message that started it, its time, model, tool calls, errors, tokens and duration, newest at the bottom like the chat. Click it to see only that run.
+
+The box at the top picks a run: **All runs**, or one found by your message or the model (newest first). **Inspect run →** under a reply in the chat (or a test result) opens the inspector on that run. A run's view has its own events, the raw MCP messages of its tool calls, and the counters for that run only. The dot is green when it finished, amber when it finished with errors along the way (a failed tool call), and red when it failed.
+
+## Run map
+
+**Run map** (the graph button in the inspector's header, or **Run map →** under a reply) shows one run as a map, built from its events. It opens in place of the page, with the top bar and the sidebar where they were; **Back** (or <kbd>Esc</kbd>) returns to it. The inspector steps aside while the map is open, since the map has its own details panel:
+
+- **Map:** your message, each model step with its input tokens and time, the tool calls it made (with the wait for your approval, the result's size, retries, and a mark when Moka cut a result to fit), the MCP servers they went to, and how the run ended: the reply, or the error.
+- **Timeline:** the model, you (approvals) and each server in their own lane, with where the time went: model thinking, waiting for you, tools running.
+- **Context per step:** how full the model's context was at each step, what it carried over and what the step added, against the model's window. A tool result that takes a large share of it is marked.
+- **Replay:** play the run back at 1×, 2× or 5×, or drag the playhead. What hasn't happened yet is dimmed.
+
+Click a node for its details, and **Show in inspector** for its events. **Download** saves the run's events, as in the inspector.
+
+<img src={runMapGif.src} width={runMapGif.width} height={runMapGif.height} alt="A run's map with its steps, tool calls and servers, a failed fetch and an oversized snapshot; the context per step; a replay; and the timeline" />
 
 ## Filters
 
@@ -133,7 +153,7 @@ The header totals tokens, tool calls and errors since the inspector was last cle
 
 - **Pause** freezes the list while new events keep buffering.
 - **Clear** wipes the server-side buffer (the last 2,000 events are kept by default).
-- **Download trace** saves all events as JSON — handy for bug reports and for diffing runs.
+- **Download** saves events as JSON: the run you picked (with its message, model, status and tokens, in a file named after the message), or every event when all runs are shown. Handy for bug reports and for diffing runs.
 - **Open in a new window** (⧉) moves the inspector to its own window, e.g. on a second screen. **Inspect run →** in the chat then shows the run there. **Dock** in that window, or closing it, puts the inspector back in the main window.
 
 <Aside type="caution">Traces contain prompts and tool outputs. Review before sharing.</Aside>

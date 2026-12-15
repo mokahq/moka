@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { isPhone } from "./components/ui";
 import { api, subscribeEvents } from "./api";
-import { inspectorWindowOpen, showInInspectorWindow } from "./popout";
+import { mergeDuplicateReplays, separateReplays } from "./servers";
+import { inspectorWindowOpen, showInInspectorWindow, showRunInInspectorWindow } from "./popout";
 import { isDocument, isFullPage, previewKind, replyArtifacts, toolFiles } from "./preview";
 import { runTurn, uid } from "./runner";
 import { snapshot, switchBranch, turnRange, type ForkPlan } from "./timetravel";
@@ -69,6 +70,10 @@ interface State {
   eventIds: Set<string>;
   eventsConnected: boolean;
   selectedEventId?: string;
+  /** The inspector shows only this run's events. */
+  inspectorRunId?: string;
+  /** The run map is open on this run. */
+  runMapId?: string;
 
   sessions: SessionSummary[];
   session: Session;
@@ -163,6 +168,10 @@ interface State {
   clearEvents: () => Promise<void>;
   /** Show an event in the inspector: the separate window when it's open, else the side panel. */
   inspect: (eventId: string | undefined) => void;
+  /** Open the inspector on one run's events. */
+  inspectRun: (runId: string) => void;
+  /** Open the run map on one run. */
+  openRunMap: (runId: string) => void;
   toast: (message: string, kind?: Toast["kind"]) => void;
 }
 
@@ -350,6 +359,16 @@ export const useStore = create<State>((set, get) => ({
       (connected) => set({ eventsConnected: connected }),
     );
     void get().loadSessions();
+    // Replay servers added twice from the same recording: one is enough.
+    const merged = mergeDuplicateReplays(get().config);
+    if (merged.removed.length) await get().saveConfig(merged.config, `Removed ${merged.removed.length} duplicate replay ${merged.removed.length === 1 ? "server" : "servers"} (same recording)`);
+    // A replay next to the live server it replays: the model saw every tool twice. Keep the live one.
+    const separated = separateReplays(get().config);
+    if (separated.removed.length)
+      await get().saveConfig(
+        separated.config,
+        `Took ${separated.removed.length === 1 ? `"${separated.removed[0]!.server}"` : `${separated.removed.length} replay servers`} out of workspaces that also have the live server. A replay now stands in for its server instead of running next to it; they're still in Settings.`,
+      );
     // Warm up MCP connections for the active workspace so tools are ready.
     for (const id of get().workspace().mcpServerIds) void get().connectServer(id);
   },
@@ -801,6 +820,11 @@ export const useStore = create<State>((set, get) => ({
   inspect: (eventId) => {
     if (inspectorWindowOpen()) showInInspectorWindow(eventId);
     else set({ inspectorOpen: true, selectedEventId: eventId });
+  },
+  openRunMap: (runId) => set({ runMapId: runId }),
+  inspectRun: (runId) => {
+    if (inspectorWindowOpen()) showRunInInspectorWindow(runId);
+    else set({ inspectorOpen: true, inspectorRunId: runId, selectedEventId: undefined });
   },
   clearEvents: async () => {
     await api("/api/events", { method: "DELETE" }).catch(() => {});

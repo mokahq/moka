@@ -117,6 +117,13 @@ export function contentText(content: unknown): string {
     .join("\n");
 }
 
+/** The user's last message as text, for run.start events (what the inspector names a run by). */
+export function promptOf(messages: ModelMessage[], max = 500): string | undefined {
+  const user = lastUser(messages);
+  const text = user ? contentText(user.content).trim() : "";
+  return text ? (text.length > max ? `${text.slice(0, max)}…` : text) : undefined;
+}
+
 export function lastUser(messages: ModelMessage[]): ModelMessage | undefined {
   for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.role === "user") return messages[i];
   return undefined;

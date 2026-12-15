@@ -1,5 +1,7 @@
 import { explainContextOverflow, isContextOverflow, type PromptSize } from "./context-overflow.js";
-import { clearContextWindowCache, CONTEXT_WINDOW_SOURCE, contextFit, resolveContextWindow } from "./context-window.js";
+import { promptOf } from "./agents/common.js";
+import { clearContextWindowCache, CONTEXT_WINDOW_SOURCE, contextFit, rememberContextWindow, resolveContextWindow } from "./context-window.js";
+import { fitToolResults, largestToolResult, reportedContextWindow } from "./fit-results.js";
 import { estimateTokens, toolTokens } from "./budget.js";
 import type { BreakpointDecision, BreakpointHit, Debugger } from "./breakpoints.js";
 import { dynamicTool, jsonSchema, NoSuchToolError, stepCountIs, streamText, type ModelMessage, type ToolSet } from "ai";
@@ -147,27 +149,35 @@ Your replies are shown as GitHub-flavored Markdown. Use headings, lists and tabl
 /** Default wait for a model's first output, and the cap for a pause mid-reply. */
 export const MODEL_TIMEOUT_MS = 300_000;
 const MODEL_PAUSE_MS = 120_000;
+/** setTimeout's limit (about 24.8 days); a longer timeout would fire at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** Stream parts that are the model's output. Others (`start-step`, response metadata) arrive with the response headers, before a local model has read the prompt. */
+const OUTPUT_PARTS = new Set(["text-start", "text-delta", "text-end", "reasoning-start", "reasoning-delta", "reasoning-end", "tool-input-start", "tool-input-delta", "tool-input-end", "tool-call", "source", "file"]);
 
 /**
- * Gives up on a model that goes quiet: nothing at all for `timeoutMs` (default
- * 5 minutes) after a request, or a pause of 2 minutes mid-reply. Only counts
- * while Moka waits on the model, not while tools run or wait for approval.
+ * Gives up on a model that goes quiet: no output for `timeoutMs` (default 5
+ * minutes) after a request, or a pause mid-reply (2 minutes by default; the
+ * model's `timeoutMs` when set). Only counts while Moka waits on the model,
+ * not while tools run or wait for approval. A local model reading a long
+ * prompt sends nothing for a while: that's the wait for its first output.
  */
-class ModelWatchdog {
+export class ModelWatchdog {
   private readonly controller = new AbortController();
   readonly signal: AbortSignal;
   timedOut = false;
   private timer?: ReturnType<typeof setTimeout>;
   private toolsRunning = 0;
   private waitedMs = 0;
+  private midReply = false;
   private readonly firstMs: number;
   private readonly pauseMs: number;
 
   constructor(private readonly llm: Pick<LlmProfile, "name" | "timeoutMs">, parent?: AbortSignal) {
-    this.firstMs = llm.timeoutMs ?? MODEL_TIMEOUT_MS;
-    this.pauseMs = Math.min(this.firstMs, MODEL_PAUSE_MS);
+    this.firstMs = Math.min(llm.timeoutMs ?? MODEL_TIMEOUT_MS, MAX_TIMER_MS);
+    this.pauseMs = llm.timeoutMs ? this.firstMs : Math.min(this.firstMs, MODEL_PAUSE_MS);
     this.signal = parent ? AbortSignal.any([parent, this.controller.signal]) : this.controller.signal;
-    this.arm(this.firstMs);
+    this.arm(this.firstMs, false);
   }
 
   /** A stream part arrived. */
@@ -177,11 +187,13 @@ class ModelWatchdog {
     if (type === "finish") return this.stop();
     if (this.toolsRunning > 0) return this.pause();
     // After a step, the next request to the model starts: wait for its first output again.
-    this.arm(type === "finish-step" ? this.firstMs : this.pauseMs);
+    if (type === "finish-step" || type === "tool-result" || type === "tool-error") return this.arm(this.firstMs, false);
+    if (OUTPUT_PARTS.has(type)) this.arm(this.pauseMs, true);
   }
 
   message(): string {
-    return `${this.llm.name} sent nothing for ${formatSeconds(this.waitedMs)}, so Moka stopped waiting. The model or its gateway may be overloaded, or the request too large; try again, or raise "timeoutMs" on the model.`;
+    const when = this.midReply ? "in the middle of its reply" : "after the request";
+    return `${this.llm.name} sent nothing for ${formatSeconds(this.waitedMs)} ${when}, so Moka stopped waiting. The model or its gateway may be overloaded, or still reading a long prompt; try again, or raise Timeout on the model (Settings → Models → Advanced, "timeoutMs" in moka.json).`;
   }
 
   stop(): void {
@@ -195,7 +207,7 @@ class ModelWatchdog {
 
   /** Back from a breakpoint before a model step: wait for its first output again. */
   resume(): void {
-    this.arm(this.firstMs);
+    this.arm(this.firstMs, false);
   }
 
   private pause(): void {
@@ -203,11 +215,12 @@ class ModelWatchdog {
     this.timer = undefined;
   }
 
-  private arm(ms: number): void {
+  private arm(ms: number, midReply: boolean): void {
     this.pause();
     this.timer = setTimeout(() => {
       this.timedOut = true;
       this.waitedMs = ms;
+      this.midReply = midReply;
       this.controller.abort(new Error("model timeout"));
     }, ms);
     this.timer.unref?.();
@@ -305,6 +318,10 @@ export function normaliseSchema(schema: Record<string, unknown> | undefined): Re
 export async function* runAgent(options: RunAgentOptions): AsyncGenerator<ChatChunk> {
   const { runId, llm, workspace, bus, mcp, signal } = options;
   const started = Date.now();
+  // What the model was last sent (tool results of this run included), to explain a prompt that doesn't fit.
+  let lastSent: ModelMessage[] = options.messages;
+  // The model's context window for this run, when known: on each step's llm.request, for the run map's context meter.
+  let runWindow: number | undefined;
   const bindings = new Map<string, ToolBinding>();
   const sideChannel = new Map<string, ToolSideChannel>();
   const tools: ToolSet = {};
@@ -453,7 +470,7 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<ChatCh
     kind: "run.start",
     runId,
     title: `${options.forkOf ? "Fork" : "Run"} started · ${llm.name} (${llm.model})${options.forkOf?.label ? ` · ${options.forkOf.label}` : ""}`,
-    data: { profile: llm.id, model: llm.model, tools: Object.keys(tools), system, ...(overridden.length ? { overridden } : {}), ...(options.forkOf ? { forkOf: options.forkOf } : {}) },
+    data: { profile: llm.id, model: llm.model, prompt: promptOf(options.messages), tools: Object.keys(tools), system, ...(overridden.length ? { overridden } : {}), ...(options.forkOf ? { forkOf: options.forkOf } : {}) },
   });
 
   const toolStarts = new Map<string, number>();
@@ -506,6 +523,7 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<ChatCh
               model: llm.model,
               provider: llm.provider,
               step: stepIndex,
+              ...(runWindow ? { contextWindow: runWindow } : {}),
               ...(system ? { system } : {}),
               messages: part.request?.messages,
               body: parseBody(part.request?.body),
@@ -706,13 +724,35 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<ChatCh
     }
 
     // Check that the prompt fits before sending it: a prompt too big fails, or (Ollama) is cut without a word.
+    // Oversized tool results (a page snapshot, a directory tree) are cut down to fit first, at every step.
     const contextWindow = await resolveContextWindow(llm, options.env);
+    runWindow = contextWindow?.tokens;
+    const reply = llm.maxOutputTokens ?? (contextWindow ? Math.min(4096, Math.floor(contextWindow.tokens / 8)) : 0);
+    let fixed = 0;
+    const fitStep = (sending: ModelMessage[], step: number): ModelMessage[] => {
+      if (!contextWindow) return sending;
+      const fitted = fitToolResults(sending, contextWindow.tokens - reply - fixed);
+      if (fitted.trimmed.length)
+        bus.emit({
+          kind: "log",
+          runId,
+          level: "warn",
+          title: `Step ${step}: cut ${fitted.trimmed.map((t) => `${t.tool} (≈${t.from.toLocaleString("en-US")} → ${t.to.toLocaleString("en-US")} tokens)`).join(", ")} to fit ${llm.name}'s ${contextWindow.tokens.toLocaleString("en-US")}-token context window (${CONTEXT_WINDOW_SOURCE[contextWindow.source]})`,
+          data: { trimmed: fitted.trimmed, contextWindow },
+        });
+      return fitted.messages;
+    };
+    // What the model was last sent, to say what filled the context if it still doesn't fit.
+    lastSent = messages;
     if (contextWindow) {
-      const size = promptSize(system, tools, bindings, messages);
-      const input = size.system + size.tools.reduce((n, t) => n + t.tokens, 0) + size.conversation;
+      const base = promptSize(system, tools, bindings, []);
+      fixed = base.system + base.tools.reduce((n, t) => n + t.tokens, 0);
+      lastSent = fitStep(messages, 1);
+      const size = promptSize(system, tools, bindings, lastSent);
+      const input = fixed + size.conversation;
       const fit = contextFit(input, contextWindow.tokens, llm.maxOutputTokens);
       if (fit === "over") {
-        const message = explainContextOverflow(llm, size, undefined, contextWindow);
+        const message = explainContextOverflow(llm, { ...size, largest: largestToolResult(lastSent) }, undefined, contextWindow);
         bus.emit({ kind: "run.error", runId, level: "error", title: message, durationMs: Date.now() - started, data: { input, contextWindow } });
         yield { type: "error", message, errorKind: "context-overflow" };
         return;
@@ -738,21 +778,22 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<ChatCh
       // Ask for the model's reasoning so the chat can show how it got there.
       ...reasoningOptions(llm),
       // Breakpoints before a model step: see what it's about to be sent, or switch model for it.
-      ...(pause
-        ? {
-            prepareStep: async ({ stepNumber, messages: sending }: { stepNumber: number; messages: ModelMessage[] }) => {
-              watchdog.hold();
-              try {
-                const decision = await pause({ phase: "model-step", step: stepNumber + 1, model: llm.model, messages: sending });
-                const next = decision?.llmId && decision.llmId !== llm.id ? options.pickModel?.(decision.llmId) : undefined;
-                if (next) bus.emit({ kind: "log", runId, title: `Step ${stepNumber + 1} runs on ${next.name} (${next.model}), chosen at a breakpoint` });
-                return next ? { model: createModel(next, options.env) } : undefined;
-              } finally {
-                watchdog.resume();
-              }
-            },
-          }
-        : {}),
+      // Before each model step: cut tool results that wouldn't fit, then (breakpoints) see what it's about to be sent, or switch model for it.
+      prepareStep: async ({ stepNumber, messages: sending }: { stepNumber: number; messages: ModelMessage[] }) => {
+        const fitted = fitStep(sending, stepNumber + 1);
+        lastSent = fitted;
+        const changed = fitted !== sending ? { messages: fitted } : {};
+        if (!pause) return Object.keys(changed).length ? changed : undefined;
+        watchdog.hold();
+        try {
+          const decision = await pause({ phase: "model-step", step: stepNumber + 1, model: llm.model, messages: fitted });
+          const next = decision?.llmId && decision.llmId !== llm.id ? options.pickModel?.(decision.llmId) : undefined;
+          if (next) bus.emit({ kind: "log", runId, title: `Step ${stepNumber + 1} runs on ${next.name} (${next.model}), chosen at a breakpoint` });
+          return next ? { ...changed, model: createModel(next, options.env) } : Object.keys(changed).length ? changed : undefined;
+        } finally {
+          watchdog.resume();
+        }
+      },
       // The inspector shows what each step sent: the messages, and the exact request body.
       include: { requestBody: true, requestMessages: true },
       // A gateway that never answers (or stops halfway) ends the run with an error instead of hanging.
@@ -784,9 +825,14 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<ChatCh
     // A prompt too big for the model: say what took the room and how to make it fit.
     const overflow = !signal?.aborted && !stopper.signal.aborted && isContextOverflow(message);
     if (overflow) {
+      // The server may say how big its window is: remember it, so a retry is fitted to it.
+      const told = reportedContextWindow(message);
+      if (told && !llm.contextWindow) rememberContextWindow(llm, told, options.env);
       // Ask again: the model may have been reloaded with another context since.
       clearContextWindowCache();
-      message = explainContextOverflow(llm, promptSize(system, tools, bindings, options.messages), message, await resolveContextWindow(llm, options.env));
+      // What was actually sent at the step that failed, tool results of this run included.
+      const sent = promptSize(system, tools, bindings, lastSent);
+      message = explainContextOverflow(llm, { ...sent, largest: largestToolResult(lastSent) }, message, await resolveContextWindow(llm, options.env), Boolean(told && !llm.contextWindow));
     }
     bus.emit({ kind: "run.error", runId, level: "error", title: message, durationMs: Date.now() - started, data: serialiseError(error) });
     yield { type: "error", message, ...(overflow ? { errorKind: "context-overflow" as const } : {}) };

@@ -602,7 +602,7 @@ export interface BudgetItem {
 
 export interface ContextWindow {
   tokens: number;
-  source: "setting" | "lm-studio" | "ollama" | "openrouter" | "known";
+  source: "setting" | "lm-studio" | "ollama" | "openrouter" | "known" | "reported";
 }
 
 export const CONTEXT_WINDOW_SOURCE: Record<ContextWindow["source"], string> = {
@@ -611,6 +611,7 @@ export const CONTEXT_WINDOW_SOURCE: Record<ContextWindow["source"], string> = {
   ollama: "loaded in Ollama",
   openrouter: "from OpenRouter",
   known: "published by the provider",
+  reported: "reported by the server",
 };
 
 export interface ContextBudget {

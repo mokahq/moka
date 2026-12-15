@@ -94,6 +94,12 @@ Chat with any model and your MCP servers. The inspector shows every LLM step, to
 
 Retries of a tool call are grouped as attempts, with a warning when a retry may have written twice. You can also see a call's arguments as the model streamed them and as the server received them. [Inspector guide →](https://mokalabs.dev/guides/inspector/)
 
+## See a run as a map
+
+**Run map** draws one run from its events: your message, each model step, the tool calls it made and the servers they went to, and how it ended. Click any node for what it did: tokens, time, the wait for your approval, the size of its result. Beside it, how full the context was at each step, against the model's window, so an oversized tool result stands out. Replay the run, or switch to its timeline: model, you and each server in their own lane, and where the time went.
+
+<img src="docs/assets/run-map.gif" alt="A run's map: three model steps, their tool calls and servers, a failed fetch and an oversized page snapshot cut to fit the context; the context per step; a replay; then the timeline with the model, the approvals and each server in their own lane" width="100%" />
+
 ## Pages, diagrams and files, next to the chat
 
 Ask any model for an HTML dashboard and it opens beside the chat; Mermaid diagrams draw in place. Documents your tools make (PDF, Word, HTML, CSV) open there too. Attach PDFs and Word files: models that read PDFs get the file, and local models (LM Studio, Ollama) get its text, read in your browser.

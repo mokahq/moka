@@ -25,6 +25,21 @@ export function showInInspectorWindow(eventId: string | undefined): void {
   popup?.focus();
 }
 
+/** In the inspector window: show one run (the chat's "Inspect run"). */
+export function showRunInInspectorWindow(runId: string): void {
+  channel?.postMessage({ run: runId });
+  popup?.focus();
+}
+
+export function onInspectorRun(handler: (runId: string) => void): () => void {
+  if (!channel) return () => {};
+  const listener = (e: MessageEvent) => {
+    if (typeof e.data?.run === "string") handler(e.data.run);
+  };
+  channel.addEventListener("message", listener);
+  return () => channel.removeEventListener("message", listener);
+}
+
 /** In the inspector window: follow the main window's selection. */
 export function onInspectorSelect(handler: (eventId: string | undefined) => void): () => void {
   if (!channel) return () => {};

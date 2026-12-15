@@ -4,6 +4,8 @@ import { api } from "../api";
 import { languageOfFile } from "../highlight";
 import { DOCS_URL, ISSUES_URL, REPO_URL } from "../links";
 import { useStore, type View } from "../store";
+import { replayOf, serverLabel } from "../servers";
+import { useLiveServer } from "./Recordings";
 import type { SessionSummary } from "../types";
 import { Highlighted } from "./Code";
 import { Moka, useMokaBranding } from "./Moka";
@@ -297,6 +299,7 @@ export function Sidebar() {
   const createWorkspace = useStore((s) => s.createWorkspace);
   const openServer = useStore((s) => s.openServer);
   const security = useSecurity();
+  const useLive = useLiveServer();
   const [query, setQuery] = useState("");
   const [naming, setNaming] = useState(false);
   const [workspaceDraft, setWorkspaceDraft] = useState("");
@@ -314,7 +317,7 @@ export function Sidebar() {
   const workspaceLabel = (id?: string) => (config.workspaces.length > 1 ? config.workspaces.find((w) => w.id === id)?.name : undefined);
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-line bg-panel/60">
+    <aside className="flex h-full w-full flex-col border-r border-line bg-panel/60">
       <div className="space-y-2 p-3">
         <div className="flex gap-1.5">
           <Button className="flex-1 justify-start" variant="secondary" icon={<MessageSquarePlus className="h-4 w-4" />} onClick={newChat}>
@@ -398,7 +401,25 @@ export function Sidebar() {
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[12.5px] text-muted hover:bg-panel-2 hover:text-fg"
             >
               <StatusDot status={state?.status ?? "idle"} />
-              <span className="min-w-0 flex-1 truncate">{server.name}</span>
+              <span className="min-w-0 flex-1 truncate" title={serverLabel(server, config.mcpServers)}>
+                {serverLabel(server, config.mcpServers)}
+              </span>
+              {replayOf(server, config.mcpServers) ? (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  title={`Answers from a recording, in place of ${config.mcpServers.find((s) => s.id === replayOf(server, config.mcpServers))?.name}. Click to use the live server again.`}
+                  onClick={(e) => (e.stopPropagation(), void useLive(id))}
+                  onKeyDown={(e) => e.key === "Enter" && (e.stopPropagation(), void useLive(id))}
+                  className="shrink-0 rounded border border-violet/30 bg-violet/10 px-1 font-mono text-[10px] text-violet hover:bg-violet/20"
+                >
+                  replay · use live
+                </span>
+              ) : server.command === "moka:mock" ? (
+                <span className="shrink-0 rounded border border-violet/30 bg-violet/10 px-1 font-mono text-[10px] text-violet" title="Answers from a recording">
+                  replay
+                </span>
+              ) : null}
               <SecurityMark report={security.get(id)} />
               {state?.status === "auth" && <span className="text-[10.5px] font-medium text-info">Sign in</span>}
               {state?.status === "connected" && <span className="font-mono text-[10.5px] text-subtle">{state.tools.length}</span>}

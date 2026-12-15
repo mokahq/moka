@@ -2,6 +2,7 @@ import { Braces, Eye, EyeOff, FileText, FileCode2, MessageSquareText, Play, Plug
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { McpAppFrame } from "./McpAppFrame";
+import { serverLabel } from "../servers";
 import { useStore } from "../store";
 import { expandTemplate, templateVariables } from "../uriTemplate";
 import type { JsonSchema, McpTool } from "../types";
@@ -63,7 +64,7 @@ export function ToolRunner() {
           >
             {config.mcpServers.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {serverLabel(s, config.mcpServers)}
               </option>
             ))}
           </Select>

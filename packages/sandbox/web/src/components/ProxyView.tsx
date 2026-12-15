@@ -239,7 +239,7 @@ export function ProxyView() {
             {latest && proxy.dir && (
               <button
                 type="button"
-                onClick={() => void replay(`${proxy.dir}/${latest.id}.jsonl`, server!.name)}
+                onClick={() => void replay(`${proxy.dir}/${latest.id}.jsonl`, server!.name, latest.startedAt)}
                 title="Add a server to Moka that answers from this session's traffic"
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] text-muted hover:bg-panel-2 hover:text-fg"
               >
