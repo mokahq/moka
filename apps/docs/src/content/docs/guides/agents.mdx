@@ -58,7 +58,7 @@ Pick the agent in the model menu in the top bar (agents are listed under the mod
 3. Chat. One Moka chat is one LangGraph thread: Moka sends only your new message, and the server keeps the history.
 </Steps>
 
-[`examples/langgraph-native`](https://github.com/mokahq/mokalabs/tree/main/examples/langgraph-native) is a travel agent with a tool, an `interrupt()` and agent tests. It runs without API keys.
+[`examples/langgraph-native`](https://github.com/mokahq/moka/tree/main/examples/langgraph-native) is a travel agent with a tool, an `interrupt()` and agent tests. It runs without API keys.
 
 - **Steps** come from the run's `tasks` stream: every node's start and end, subgraphs nested under the node that called them.
 - **Interrupts:** when the graph stops at `interrupt(value)`, Moka shows the value and asks for an answer, as a form when the interrupt has a `response_schema`, and resumes with `Command(resume=…)`. LangChain's `HumanInTheLoopMiddleware` (tool calls to approve) goes through the approval bar instead.
@@ -86,7 +86,7 @@ add_crewai_crew_fastapi_endpoint(app, TripCrew(), "/chat")   # chat with a Crew
 - **State:** the flow's state after each step, with what changed. The chat history the bridge keeps in state is left out of the view, but still sent back.
 - **Crew chat:** the chat model calls the whole crew as one tool. The crew's agents and their tool calls show under that call, and the call shows the crew's output.
 
-[`examples/crewai`](https://github.com/mokahq/mokalabs/tree/main/examples/crewai) has both endpoints on a scripted model (no API key needed), with agent tests. CrewAI's own A2A server (`A2AServerConfig`) runs on CrewAI AMP; a deployed one can be added as an A2A agent.
+[`examples/crewai`](https://github.com/mokahq/moka/tree/main/examples/crewai) has both endpoints on a scripted model (no API key needed), with agent tests. CrewAI's own A2A server (`A2AServerConfig`) runs on CrewAI AMP; a deployed one can be added as an A2A agent.
 
 For the inside of each agent (its model calls, prompts and tokens, which the bridge doesn't send), send its [traces](/guides/traces/) to Moka with `openinference-instrumentation-crewai`.
 
@@ -109,7 +109,7 @@ add_adk_fastapi_endpoint(app, ADKAgent(adk_agent=root_agent, app_name="travel", 
 - **Sub-agents:** each agent's work is its own step. Over A2A, every event names the agent that wrote it; over AG-UI, Moka follows `transfer_to_agent`. The Graph tab shows `travel_agent` → `hotel_agent`.
 - **Tokens:** counted over A2A, from ADK's usage metadata.
 
-[`examples/google-adk`](https://github.com/mokahq/mokalabs/tree/main/examples/google-adk) serves one agent both ways on a scripted model, with agent tests.
+[`examples/google-adk`](https://github.com/mokahq/moka/tree/main/examples/google-adk) serves one agent both ways on a scripted model, with agent tests.
 
 ## Mastra
 
@@ -123,7 +123,7 @@ add_adk_fastapi_endpoint(app, ADKAgent(adk_agent=root_agent, app_name="travel", 
 | `requireApproval` as an approval on the tool's card | ✓ | ✓ |
 | Sub-agents (`agents: { … }`) as steps with their own tool calls | ✓ | — |
 
-Approving resumes the run with `{ approved: true }`. A tool's own `suspend()` (A2A) is asked as a form from its resume schema. [`examples/mastra`](https://github.com/mokahq/mokalabs/tree/main/examples/mastra) has both, on a scripted model, with agent tests.
+Approving resumes the run with `{ approved: true }`. A tool's own `suspend()` (A2A) is asked as a form from its resume schema. [`examples/mastra`](https://github.com/mokahq/moka/tree/main/examples/mastra) has both, on a scripted model, with agent tests.
 
 ## Hermes Agent
 
@@ -144,7 +144,7 @@ Moka uses Hermes's runs API:
 - **Steer:** while a run works, type a message and press **Steer** (or Enter) to send it into the run. It shows in the chat where it landed. **Stop** stops the run in Hermes.
 - **Retry and edit:** if you go back to an earlier message, Hermes's session has already moved past it. Moka starts a new session for that branch and sends it the conversation up to that point, so the original session isn't changed.
 
-Steer and clarifying questions need a Hermes from after 0.19; the rest works with 0.19 too. [`examples/hermes`](https://github.com/mokahq/mokalabs/tree/main/examples/hermes) runs Hermes with a scripted model, so you don't need an API key, and has agent tests for each of these.
+Steer and clarifying questions need a Hermes from after 0.19; the rest works with 0.19 too. [`examples/hermes`](https://github.com/mokahq/moka/tree/main/examples/hermes) runs Hermes with a scripted model, so you don't need an API key, and has agent tests for each of these.
 
 Any other agent with an OpenAI-style `/chat/completions` endpoint can be added as **OpenAI-compatible**; Hermes-style `*.tool.progress` events show as tool cards.
 

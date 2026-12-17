@@ -3,7 +3,7 @@
   "changelog": [
     "@changesets/changelog-github",
     {
-      "repo": "mokahq/mokalabs"
+      "repo": "mokahq/moka"
     }
   ],
   "commit": false,

@@ -19,10 +19,10 @@ export default defineConfig({
       logo: { src: "./src/assets/logo.svg", replacesTitle: false },
       favicon: "/favicon.svg",
       social: [
-        { icon: "github", label: "GitHub", href: "https://github.com/mokahq/mokalabs" },
+        { icon: "github", label: "GitHub", href: "https://github.com/mokahq/moka" },
         { icon: "seti:npm", label: "npm", href: "https://www.npmjs.com/package/@mokalabs/sandbox" },
       ],
-      editLink: { baseUrl: "https://github.com/mokahq/mokalabs/edit/main/apps/docs/" },
+      editLink: { baseUrl: "https://github.com/mokahq/moka/edit/main/apps/docs/" },
       lastUpdated: true,
       customCss: ["./src/styles/theme.css"],
       head: [
@@ -45,7 +45,7 @@ export default defineConfig({
             license: "https://opensource.org/licenses/MIT",
             offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
             url: site,
-            sameAs: ["https://github.com/mokahq/mokalabs", "https://www.npmjs.com/package/@mokalabs/sandbox"],
+            sameAs: ["https://github.com/mokahq/moka", "https://www.npmjs.com/package/@mokalabs/sandbox"],
           }),
         },
       ],

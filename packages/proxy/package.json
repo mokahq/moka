@@ -21,12 +21,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mokahq/mokalabs.git",
+    "url": "git+https://github.com/mokahq/moka.git",
     "directory": "packages/proxy"
   },
   "homepage": "https://mokalabs.dev/guides/proxy/",
   "bugs": {
-    "url": "https://github.com/mokahq/mokalabs/issues"
+    "url": "https://github.com/mokahq/moka/issues"
   },
   "keywords": [
     "mcp",

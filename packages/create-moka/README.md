@@ -19,4 +19,4 @@ You get:
 
 Edit everything in Moka's settings, then commit and share. Anyone with the repo runs `npm install && npm start` and gets the same demo.
 
-[Docs](https://mokalabs.dev) · [GitHub](https://github.com/mokahq/mokalabs) · MIT
+[Docs](https://mokalabs.dev) · [GitHub](https://github.com/mokahq/moka) · MIT
