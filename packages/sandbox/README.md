@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/mokahq/mokalabs/main/brand/png/moka-puppy-256.png" width="110" height="110" alt="Moka the puppy, holding a coffee" />
+<img src="https://raw.githubusercontent.com/mokahq/moka/main/brand/png/moka-puppy-256.png" width="110" height="110" alt="Moka the puppy, holding a coffee" />
 
 # Moka
 
@@ -10,7 +10,7 @@ Chat with any LLM, plug in any MCP server, agent or skill, and inspect every cal
 
 [![npm](https://img.shields.io/npm/v/@mokalabs/sandbox?color=c2703d&label=%40mokalabs%2Fsandbox)](https://www.npmjs.com/package/@mokalabs/sandbox)
 [![downloads](https://img.shields.io/npm/dm/@mokalabs/sandbox?color=c2703d)](https://www.npmjs.com/package/@mokalabs/sandbox)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mokahq/mokalabs/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mokahq/moka/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-mokalabs.dev-c2703d)](https://mokalabs.dev)
 
 </div>
@@ -25,25 +25,25 @@ Node 20+. Moka picks up your API keys from the environment, finds a local Ollama
 
 Any model, any MCP server. The inspector shows every LLM step, tool call and raw JSON-RPC message, each response paired with its request.
 
-![A chat with MCP tool calls, then the inspector's paired JSON-RPC request and response](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/chat.gif)
+![A chat with MCP tool calls, then the inspector's paired JSON-RPC request and response](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/chat.gif)
 
 ## Test your tools across models
 
 Prompts with the tools a model should (and shouldn't) call, run on several models, several times each. **Suggest tests** writes a first set from your tools; `moka test` runs them in CI.
 
-![Tool tests run on two local models, three times each, with a failed run's wrong argument](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/tests.gif)
+![Tool tests run on two local models, three times each, with a failed run's wrong argument](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/tests.gif)
 
 ## Compare models
 
 One prompt, the same MCP tools, several models side by side: answers, tool calls, latency and tokens.
 
-![Three models answer the same prompt with the same MCP tools](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/compare.gif)
+![Three models answer the same prompt with the same MCP tools](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/compare.gif)
 
 ## Call tools directly
 
 Run any tool, resource or prompt from a form generated from its schema. No model needed. Long-running tools show live progress.
 
-![The Tools view: a generated form, then a long-running tool with live progress](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/tools.gif)
+![The Tools view: a generated form, then a long-running tool with live progress](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/tools.gif)
 
 ## See what your AI editor sends to your MCP servers
 
@@ -54,13 +54,13 @@ npx @mokalabs/proxy wrap     # finds your editor configs, asks before changing a
 npx @mokalabs/sandbox        # → Proxy tab
 ```
 
-![Each editor's MCP traffic in the Proxy tab, with a timed-out call and its retry flagged](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/proxy.gif)
+![Each editor's MCP traffic in the Proxy tab, with a timed-out call and its retry flagged](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/proxy.gif)
 
 ## Pages, diagrams and files
 
 HTML pages a model writes open next to the chat, Mermaid diagrams draw in place, and documents your tools make (PDF, Word, HTML, CSV) open there too. Attach PDFs and Word files: local models (LM Studio, Ollama) get their text, read in your browser.
 
-![An HTML dashboard opens next to the chat, a Mermaid diagram draws in place, a tool makes a PDF](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/files.gif)
+![An HTML dashboard opens next to the chat, a Mermaid diagram draws in place, a tool makes a PDF](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/files.gif)
 
 ## Security check and context budget
 
@@ -70,7 +70,7 @@ Every MCP server is checked for tool poisoning, invisible characters, shadowing 
 
 Point Moka at a LangGraph, CopilotKit or ADK agent over AG-UI or A2A: you get a chat UI, every step in the inspector, and tools that answer with A2UI render as real forms. Moka also renders MCP Apps.
 
-![A LangGraph agent shows a drink menu form, then an order card](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/agent.gif)
+![A LangGraph agent shows a drink menu form, then an order card](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/agent.gif)
 
 ## Works with
 
@@ -124,8 +124,8 @@ Also: `npm create moka@latest my-demo` scaffolds a shareable demo project, and D
 
 ## Links
 
-[Docs](https://mokalabs.dev) · [Quickstart](https://mokalabs.dev/quickstart/) · [Configuration](https://mokalabs.dev/reference/config/) · [GitHub](https://github.com/mokahq/mokalabs) · [Issues](https://github.com/mokahq/mokalabs/issues)
+[Docs](https://mokalabs.dev) · [Quickstart](https://mokalabs.dev/quickstart/) · [Configuration](https://mokalabs.dev/reference/config/) · [GitHub](https://github.com/mokahq/moka) · [Issues](https://github.com/mokahq/moka/issues)
 
-⭐ If Moka saves you time, [a star on GitHub](https://github.com/mokahq/mokalabs) helps other people find it.
+⭐ If Moka saves you time, [a star on GitHub](https://github.com/mokahq/moka) helps other people find it.
 
 MIT

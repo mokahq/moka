@@ -3,7 +3,7 @@
 **See what your AI editor sends to your MCP servers.**
 
 [![npm](https://img.shields.io/npm/v/@mokalabs/proxy?color=c2703d&label=%40mokalabs%2Fproxy)](https://www.npmjs.com/package/@mokalabs/proxy)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mokahq/mokalabs/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mokahq/moka/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-mokalabs.dev-c2703d)](https://mokalabs.dev/guides/proxy/)
 
 A pass-through proxy for MCP servers. Put it in front of the servers that GitHub Copilot (VS Code), Cursor, Claude Desktop, Claude Code, Windsurf or Gemini start, and [Moka](https://www.npmjs.com/package/@mokalabs/sandbox) shows every JSON-RPC message between them, live: requests and responses with latency, timeouts, cancellations, late replies, retries and server logs.
@@ -15,7 +15,7 @@ npx @mokalabs/sandbox        # open Moka → Proxy tab
 
 Restart the MCP servers in your editor (or reload its window) and use it as usual.
 
-![wrap updates the VS Code and Cursor configs; each editor's MCP traffic then appears in Moka's Proxy tab, with a timed-out call and its retry flagged](https://raw.githubusercontent.com/mokahq/mokalabs/main/docs/assets/proxy.gif)
+![wrap updates the VS Code and Cursor configs; each editor's MCP traffic then appears in Moka's Proxy tab, with a timed-out call and its retry flagged](https://raw.githubusercontent.com/mokahq/moka/main/docs/assets/proxy.gif)
 
 ## Why
 
@@ -65,4 +65,4 @@ Remote servers work too: an HTTP entry (`"type": "http"`/`"sse"`, `url`, `httpUr
 
 Everything stays on your machine.
 
-[Docs](https://mokalabs.dev/guides/proxy/) · [GitHub](https://github.com/mokahq/mokalabs) · MIT
+[Docs](https://mokalabs.dev/guides/proxy/) · [GitHub](https://github.com/mokahq/moka) · MIT

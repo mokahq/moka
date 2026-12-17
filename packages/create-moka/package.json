@@ -13,12 +13,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mokahq/mokalabs.git",
+    "url": "git+https://github.com/mokahq/moka.git",
     "directory": "packages/create-moka"
   },
   "homepage": "https://mokalabs.dev",
   "bugs": {
-    "url": "https://github.com/mokahq/mokalabs/issues"
+    "url": "https://github.com/mokahq/moka/issues"
   },
   "keywords": [
     "moka",

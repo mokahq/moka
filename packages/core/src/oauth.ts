@@ -106,7 +106,7 @@ export class MokaOAuthProvider implements OAuthClientProvider {
   get clientMetadata(): OAuthClientMetadata {
     return {
       client_name: "Moka",
-      client_uri: "https://github.com/mokahq/mokalabs",
+      client_uri: "https://github.com/mokahq/moka",
       redirect_uris: [this.redirect],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],

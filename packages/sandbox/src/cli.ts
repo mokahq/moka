@@ -566,7 +566,7 @@ async function main(): Promise<void> {
   console.log("");
   const ui = sandbox.engine.getConfig().ui;
   if (ui?.starLink !== false && ui?.branding !== false) {
-    console.log(`  ${dim("⭐ Enjoying Moka? Star it: https://github.com/mokahq/mokalabs")}`);
+    console.log(`  ${dim("⭐ Enjoying Moka? Star it: https://github.com/mokahq/moka")}`);
     console.log("");
   }
 

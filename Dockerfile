@@ -26,7 +26,7 @@ RUN pnpm --filter @mokalabs/core --filter @mokalabs/proxy --filter @mokalabs/san
 FROM node:24-bookworm-slim
 LABEL org.opencontainers.image.title="Moka sandbox" \
       org.opencontainers.image.description="Chat with any LLM, plug in any MCP server or skill, inspect every call." \
-      org.opencontainers.image.source="https://github.com/mokahq/mokalabs" \
+      org.opencontainers.image.source="https://github.com/mokahq/moka" \
       org.opencontainers.image.licenses="MIT"
 # git + uv/uvx so Python MCP servers (uvx mcp-server-*) work out of the box; npx ships with node.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates tini \
