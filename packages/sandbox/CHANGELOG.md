@@ -1,5 +1,11 @@
 # @mokalabs/sandbox
 
+## 0.7.2
+
+### Patch Changes
+
+- [#64](https://github.com/mokahq/moka/pull/64) [`822ff03`](https://github.com/mokahq/moka/commit/822ff034d4ba9c8cbf762f67ee7d1a17cd8b8789) Thanks [@thebunnyweb](https://github.com/thebunnyweb)! - Temporary chats: start one with the ghost button next to **New chat**, ⇧⌘J (Ctrl+Shift+J), the command palette, or the **Temporary** switch on an empty chat. A temporary chat is never saved to your chats and is discarded when you leave it or reload. **Keep this chat** saves it after all.
+
 ## 0.7.1
 
 ### Patch Changes
