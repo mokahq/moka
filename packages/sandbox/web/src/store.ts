@@ -41,6 +41,8 @@ interface Session {
   createdAt: number;
   messages: UiMessage[];
   modelMessages: unknown[];
+  /** A temporary chat: never saved, so it's gone once you leave it or reload. */
+  temporary?: boolean;
 }
 
 interface State {
@@ -143,6 +145,10 @@ interface State {
   showBranch: (messageId: string, to: number) => void;
 
   newChat: () => void;
+  /** A new chat that isn't saved: not in the chat list, gone once you leave it or reload. */
+  newTemporaryChat: () => void;
+  /** Make the current chat temporary, or (with messages) keep it: save it to the chat list. */
+  setTemporary: (temporary: boolean) => void;
   /** A new chat in a workspace, switching to it. */
   newChatIn: (workspaceId: string) => Promise<void>;
   /** A new workspace with the current one's model, MCP servers and skills. */
@@ -177,8 +183,8 @@ interface State {
 
 const MAX_EVENTS = 3000;
 
-function freshSession(workspaceId?: string): Session {
-  return { id: uid("s"), title: "New chat", workspaceId, createdAt: Date.now(), messages: [], modelMessages: [] };
+function freshSession(workspaceId?: string, temporary = false): Session {
+  return { id: uid("s"), title: temporary ? "Temporary chat" : "New chat", workspaceId, createdAt: Date.now(), messages: [], modelMessages: [], ...(temporary ? { temporary: true } : {}) };
 }
 
 function pref<T>(key: string, fallback: T): T {
@@ -237,6 +243,13 @@ function endRun(id: string) {
 /** Leaving the chat on screen: if its reply is still running, park it instead of stopping it. */
 function leaveCurrent() {
   const { session } = useStore.getState();
+  // A temporary chat is dropped when you leave it, even mid-reply: nothing of it is kept.
+  if (session.temporary) {
+    runs.get(session.id)?.abort();
+    runs.delete(session.id);
+    if (session.messages.length) useStore.getState().toast("Temporary chat discarded");
+    return;
+  }
   if (runs.has(session.id)) parked.set(session.id, session);
 }
 
@@ -633,6 +646,27 @@ export const useStore = create<State>((set, get) => ({
     set({ session: freshSession(get().workspace().id), view: "chat", streaming: false, previewId: undefined });
   },
 
+  newTemporaryChat: () => {
+    leaveCurrent();
+    set({ replaying: false, controller: undefined, session: freshSession(get().workspace().id, true), view: "chat", streaming: false, previewId: undefined });
+  },
+
+  setTemporary: (temporary) => {
+    const { session } = get();
+    if (temporary) {
+      // Only an empty chat can become temporary: one with messages may already be saved.
+      if (session.messages.length) return;
+      set({ session: { ...session, temporary: true, title: "Temporary chat" } });
+      return;
+    }
+    const kept: Session = { ...session, temporary: undefined, title: session.title === "Temporary chat" ? "New chat" : session.title };
+    set({ session: kept });
+    if (kept.messages.length) {
+      void persist(kept);
+      get().toast("Saved to your chats", "success");
+    }
+  },
+
   newChatIn: async (workspaceId) => {
     if (get().config.activeWorkspaceId !== workspaceId) await get().setActiveWorkspace(workspaceId);
     leaveCurrent();
@@ -844,7 +878,8 @@ function emptyState(id: string, config: MokaConfig): McpServerState {
 }
 
 async function persist(session: Session) {
-  if (session.messages.length === 0) return;
+  // Temporary chats are never written anywhere.
+  if (session.messages.length === 0 || session.temporary) return;
   try {
     await api(`/api/sessions/${session.id}`, {
       method: "PUT",

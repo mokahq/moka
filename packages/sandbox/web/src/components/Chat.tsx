@@ -1,4 +1,5 @@
 import {
+  Ghost,
   AlertCircle,
   CheckCircle2,
   XCircle,
@@ -66,6 +67,7 @@ export function ChatView() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <TemporaryBar />
       {replaying && (
         <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
           <span className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-accent/30 bg-panel px-3 py-1 text-[12px] text-accent shadow-soft">
@@ -95,6 +97,47 @@ export function ChatView() {
         <PausedBar />
       </div>
       <Composer />
+    </div>
+  );
+}
+
+/**
+ * Temporary chats: a bar saying this one isn't saved (with a way to keep it),
+ * or, on an empty chat, the switch that makes it temporary.
+ */
+function TemporaryBar() {
+  const temporary = useStore((s) => Boolean(s.session.temporary));
+  const empty = useStore((s) => s.session.messages.length === 0);
+  const replaying = useStore((s) => s.replaying);
+  const setTemporary = useStore((s) => s.setTemporary);
+  if (replaying) return null;
+  if (!temporary) {
+    if (!empty) return null;
+    return (
+      <div className="absolute top-3 right-4 z-10">
+        <Button size="xs" variant="ghost" icon={<Ghost className="h-3.5 w-3.5" />} onClick={() => setTemporary(true)} title="Temporary chat: not saved to your chats, gone when you leave it or reload (⇧⌘J)">
+          Temporary
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center justify-center gap-3 border-b border-line bg-panel-2/50 px-4 py-1.5 text-[12.5px]">
+      <span className="inline-flex items-center gap-1.5 text-muted">
+        <Ghost className="h-3.5 w-3.5" />
+        <span>
+          <span className="font-medium text-fg">Temporary chat</span> · not saved, gone when you leave it or reload
+        </span>
+      </span>
+      {empty ? (
+        <Button size="xs" variant="ghost" onClick={() => setTemporary(false)}>
+          Turn off
+        </Button>
+      ) : (
+        <Button size="xs" variant="outline" onClick={() => setTemporary(false)}>
+          Keep this chat
+        </Button>
+      )}
     </div>
   );
 }
@@ -837,7 +880,9 @@ export function Composer({
     const last = [...s.session.messages].reverse().find((m) => m.role === "assistant");
     return Boolean(last?.parts.some((p) => p.type === "tool" && p.tool === "web_search" && p.isError && /DuckDuckGo didn't return results/.test(String(p.output))));
   });
-  const who = useMokaBranding() ? "Message Moka…" : "Send a message…";
+  const temporaryChat = useStore((s) => rich && Boolean(s.session.temporary));
+  const branded = useMokaBranding();
+  const who = temporaryChat ? "Temporary chat: not saved…" : branded ? "Message Moka…" : "Send a message…";
 
   const servers = workspace.mcpServerIds.map((id) => mcp[id]).filter((s): s is NonNullable<typeof s> => s?.status === "connected");
   const resources = servers.flatMap((s) => s.resources.map((r) => ({ ...r, serverId: s.id, serverName: s.name })));

@@ -1,4 +1,5 @@
-import { BookOpen, Bug, Cable, Check, ChevronDown, Code2, Command, Cpu, Download, FlaskConical, Folder, FolderOpen, FolderPlus, Gauge, GitCompareArrows, Layers, MessageSquare, MessageSquarePlus, Monitor, Moon, MoreHorizontal, PanelLeft, PanelRight, Play, Plug, Plus, Presentation, Search, Settings2, Sparkles, Star, Sun, Trash2, Upload, Workflow, Wrench } from "lucide-react";
+import {
+  Ghost, BookOpen, Bug, Cable, Check, ChevronDown, Code2, Command, Cpu, Download, FlaskConical, Folder, FolderOpen, FolderPlus, Gauge, GitCompareArrows, Layers, MessageSquare, MessageSquarePlus, Monitor, Moon, MoreHorizontal, PanelLeft, PanelRight, Play, Plug, Plus, Presentation, Search, Settings2, Sparkles, Star, Sun, Trash2, Upload, Workflow, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { languageOfFile } from "../highlight";
@@ -289,6 +290,8 @@ export function Sidebar() {
   const sessions = useStore((s) => s.sessions);
   const current = useStore((s) => s.session.id);
   const newChat = useStore((s) => s.newChat);
+  const newTemporaryChat = useStore((s) => s.newTemporaryChat);
+  const temporary = useStore((s) => Boolean(s.session.temporary));
   const importSession = useStore((s) => s.importSession);
   const importInput = useRef<HTMLInputElement>(null);
   const config = useStore((s) => s.config);
@@ -326,6 +329,9 @@ export function Sidebar() {
               <Kbd>⌘J</Kbd>
             </span>
           </Button>
+          <IconButton label="New temporary chat (⇧⌘J): not saved" className={cn("h-9 w-9", temporary && "bg-panel-2 text-fg")} onClick={newTemporaryChat}>
+            <Ghost className="h-4 w-4" />
+          </IconButton>
           <input ref={importInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void importSession(e.target.files[0]).then(() => (e.target.value = ""))} />
           <IconButton label="Import a chat (.json)" className="h-9 w-9" onClick={() => importInput.current?.click()}>
             <Upload className="h-4 w-4" />
@@ -663,6 +669,7 @@ export function CommandPalette() {
     const i = "h-4 w-4";
     const list: CommandItem[] = [
       { id: "new", label: "New chat", hint: "⌘J", icon: <MessageSquarePlus className={i} />, run: s.newChat },
+      { id: "new-temporary", label: "New temporary chat", hint: "⇧⌘J", icon: <Ghost className={i} />, run: s.newTemporaryChat },
       { id: "chat", label: "Go to Chat", icon: <MessageSquare className={i} />, run: () => s.set({ view: "chat" }) },
       { id: "compare", label: "Go to Compare", icon: <GitCompareArrows className={i} />, run: () => s.set({ view: "compare" }) },
       { id: "proxy", label: "Go to Proxy (traffic from other clients)", icon: <Cable className={i} />, run: () => s.set({ view: "proxy" }) },

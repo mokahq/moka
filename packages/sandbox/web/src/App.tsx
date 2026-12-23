@@ -82,7 +82,8 @@ export function App() {
         set({ paletteOpen: !s.paletteOpen });
       } else if (key === "j") {
         e.preventDefault();
-        s.newChat();
+        if (e.shiftKey) s.newTemporaryChat();
+        else s.newChat();
       } else if (key === "b") {
         e.preventDefault();
         set({ sidebarOpen: !s.sidebarOpen });
