@@ -22,12 +22,12 @@
     "build:packages": "pnpm -r --filter \"./packages/*\" run build"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^1.0.1",
-    "@changesets/cli": "^3.0.3",
-    "@types/node": "^22.10.0",
-    "tsup": "^8.5.1",
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.1.0",
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
