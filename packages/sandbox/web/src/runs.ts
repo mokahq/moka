@@ -25,7 +25,7 @@ export function summarizeRuns(events: MokaEvent[]): RunSummary[] {
     if (!e.runId) continue;
     let run = runs.get(e.runId);
     if (!run) {
-      run = { runId: e.runId, startedAt: e.ts, label: e.title, hasPrompt: false, status: "running", toolCalls: 0, errors: 0, events: 0 };
+      run = { runId: e.runId, startedAt: e.ts, label: e.title ?? "Run", hasPrompt: false, status: "running", toolCalls: 0, errors: 0, events: 0 };
       runs.set(e.runId, run);
     }
     run.events++;
@@ -34,7 +34,7 @@ export function summarizeRuns(events: MokaEvent[]): RunSummary[] {
     if (e.kind === "run.start") {
       run.startedAt = e.ts;
       const prompt = typeof data.prompt === "string" ? data.prompt.trim() : "";
-      run.label = prompt || e.title.replace(/^Run started · /, "");
+      run.label = prompt || String(e.title ?? "").replace(/^Run started · /, "") || "Run";
       run.hasPrompt = Boolean(prompt);
       run.model = data.model ?? data.agent ?? data.service;
       run.fork = Boolean(data.forkOf);
@@ -71,12 +71,12 @@ export function eventsOfRun(events: MokaEvent[], runId: string): MokaEvent[] {
 export function matchesRun(run: RunSummary, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return run.label.toLowerCase().includes(q) || (run.model ?? "").toLowerCase().includes(q) || run.runId.toLowerCase().includes(q);
+  return String(run.label ?? "").toLowerCase().includes(q) || (run.model ?? "").toLowerCase().includes(q) || run.runId.toLowerCase().includes(q);
 }
 
 /** A file name from the run's message: "moka-run-book-a-table-for-2-2026-12-13-1402.json". */
 export function runFileName(run: RunSummary): string {
-  const slug = run.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "run";
+  const slug = String(run.label ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "run";
   const d = new Date(run.startedAt);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `moka-run-${slug}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;

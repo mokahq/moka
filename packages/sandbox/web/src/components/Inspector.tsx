@@ -139,7 +139,7 @@ export function Inspector() {
     const q = query.trim().toLowerCase();
     return scoped.filter(FILTERS[filter]).filter((e) => {
       if (!q) return true;
-      return e.title.toLowerCase().includes(q) || e.kind.includes(q) || (e.data !== undefined && JSON.stringify(e.data).toLowerCase().includes(q));
+      return String(e.title ?? "").toLowerCase().includes(q) || e.kind.includes(q) || (e.data !== undefined && JSON.stringify(e.data).toLowerCase().includes(q));
     });
   }, [scoped, filter, query]);
   const visible = filtered.slice(-600);

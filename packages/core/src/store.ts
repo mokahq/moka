@@ -71,7 +71,16 @@ export class SessionStore {
       names.map(async (name) => {
         try {
           const { data: _data, ...summary } = JSON.parse(await readFile(path.join(this.dir, name), "utf8")) as StoredSession;
-          return summary;
+          // Skip files that aren't chats, and give an untitled chat a title:
+          // the UI lists and searches chats by title.
+          if (!summary || typeof summary.id !== "string") return undefined;
+          return {
+            ...summary,
+            title: typeof summary.title === "string" && summary.title.trim() ? summary.title : "Untitled chat",
+            createdAt: Number(summary.createdAt) || 0,
+            updatedAt: Number(summary.updatedAt) || Number(summary.createdAt) || 0,
+            messageCount: Number(summary.messageCount) || 0,
+          };
         } catch {
           return undefined;
         }
