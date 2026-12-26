@@ -306,7 +306,7 @@ export function Sidebar() {
   const [query, setQuery] = useState("");
   const [naming, setNaming] = useState(false);
   const [workspaceDraft, setWorkspaceDraft] = useState("");
-  const filtered = sessions.filter((s) => !query || s.title.toLowerCase().includes(query.toLowerCase()));
+  const filtered = sessions.filter((s) => !query || String(s.title ?? "").toLowerCase().includes(query.toLowerCase()));
   // Chats by workspace, in config order; chats whose workspace is gone go to the first one.
   const groups = useMemo(() => {
     const known = new Set(config.workspaces.map((w) => w.id));
@@ -691,11 +691,11 @@ export function CommandPalette() {
     ];
     for (const w of s.config.workspaces) list.push({ id: `ws:${w.id}`, label: `Switch workspace: ${w.name}`, icon: <Layers className={i} />, run: () => void s.setActiveWorkspace(w.id) });
     for (const l of s.config.llms) list.push({ id: `llm:${l.id}`, label: `Use model: ${l.name} · ${l.model}`, icon: <Cpu className={i} />, run: () => void s.setWorkspaceModel(l.id) });
-    for (const c of s.sessions.slice(0, 30)) list.push({ id: `s:${c.id}`, label: c.title, hint: "chat", icon: <MessageSquare className={i} />, run: () => void s.openSession(c.id) });
+    for (const c of s.sessions.slice(0, 30)) list.push({ id: `s:${c.id}`, label: c.title || "Untitled chat", hint: "chat", icon: <MessageSquare className={i} />, run: () => void s.openSession(c.id) });
     return list;
   }, [s]);
 
-  const filtered = items.filter((it) => it.label.toLowerCase().includes(query.toLowerCase()));
+  const filtered = items.filter((it) => String(it.label ?? "").toLowerCase().includes(query.toLowerCase()));
   const run = (item?: CommandItem) => {
     if (!item) return;
     set({ paletteOpen: false });

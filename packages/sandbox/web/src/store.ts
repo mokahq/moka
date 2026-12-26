@@ -710,7 +710,7 @@ export const useStore = create<State>((set, get) => ({
         previewId: undefined,
         session: {
           id: session.id,
-          title: session.title,
+          title: session.title || "Untitled chat",
           workspaceId: session.workspaceId,
           createdAt: session.createdAt,
           messages: session.data?.messages ?? [],
@@ -739,7 +739,7 @@ export const useStore = create<State>((set, get) => ({
       const { session } = await api<{ session: any }>(`/api/sessions/${id}`);
       full = {
         id: session.id,
-        title: session.title,
+        title: session.title || "Untitled chat",
         workspaceId: session.workspaceId,
         createdAt: session.createdAt,
         messages: session.data?.messages ?? [],
