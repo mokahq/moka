@@ -1,5 +1,11 @@
 # @mokalabs/core
 
+## 0.7.3
+
+### Patch Changes
+
+- [#67](https://github.com/mokahq/moka/pull/67) [`571c09e`](https://github.com/mokahq/moka/commit/571c09ecd4505d9e0f25058a2086255d89f0556e) Thanks [@thebunnyweb](https://github.com/thebunnyweb)! - Fix a crash on load ("can't access property toLowerCase, label is undefined") when a saved chat has no title. Chats without a title now show as "Untitled chat", files in the sessions folder that aren't chats are skipped, and the command palette, chat search and run picker no longer assume every entry has a label.
+
 ## 0.7.2
 
 No changes in this release.
